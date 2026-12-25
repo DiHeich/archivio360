@@ -18,13 +18,13 @@ def notte(giorno, ore, inizio="22:00:00", durata=8, **altro):
     a = f"{giorno - timedelta(1)}T{inizio}Z"
     fine = {"22:00:00": f"{giorno}T06:00:00Z", "23:30:00": f"{giorno - timedelta(1)}T23:50:00Z"}[inizio]
     return {"dataPointName": "x", "sleep": {"interval": {"startTime": a, "endTime": fine, "endUtcOffset": "7200s"}, "type": "STAGES", "metadata": {"mainSleep": True},
-                                            "summary": {"minutesAsleep": str(int(ore * 60)), "stagesSummary": [{"type": "DEEP", "minutes": "90", "count": "4"}, {"type": "AWAKE", "minutes": "20", "count": "11"}]}} | altro}
+                                            "summary": {"minutesAsleep": str(int(ore * 60)), "stagesSummary": [{"type": "DEEP", "minutes": "570", "count": "4"}, {"type": "AWAKE", "minutes": "20", "count": "31"}]}} | altro}
 
 
 @pytest.fixture
 def cloud(tmp_path, monkeypatch):
-    x = {"chi": "111", "viste": [], "errore": None, "token": {}, "ambiti": " ".join(g.AMBITI), "notti": [notte(date(2031, 8, 2), 7)], "passi": {date(2031, 8, 1): 8430, date(2031, 7, 31): 0, date(2030, 6, 1): 5000},
-         "giorni": {"daily-resting-heart-rate": [{"dailyRestingHeartRate": {"date": D(date(2031, 8, 1)), "beatsPerMinute": "57"}}], "daily-respiratory-rate": [{"dailyRespiratoryRate": {"date": D(date(2031, 8, 1)), "breathsPerMinute": 14.2}}]}}
+    x = {"chi": "111", "viste": [], "errore": None, "token": {}, "ambiti": " ".join(g.AMBITI), "notti": [notte(date(2031, 8, 2), 17)], "passi": {date(2031, 8, 1): 88430, date(2031, 7, 31): 0, date(2030, 6, 1): 75000},
+         "giorni": {"daily-resting-heart-rate": [{"dailyRestingHeartRate": {"date": D(date(2031, 8, 1)), "beatsPerMinute": "157"}}], "daily-respiratory-rate": [{"dailyRespiratoryRate": {"date": D(date(2031, 8, 1)), "breathsPerMinute": 44.2}}]}}
     chiavi = {g.QUI.app: ("id-finto", "segreto-finto"), g.QUI.permesso("google"): ("111", "lungo-finto")}
 
     def request(metodo, via, **k):
@@ -66,10 +66,10 @@ def test_dal_cloud_alla_pagina(cloud, pc, dentro, c):  # noqa: F811
     cloud["notti"].append(notte(date(2031, 8, 2), .25, "23:30:00"))  # dentro la notte lunga: non si somma
     assert giro(g.QUI, pc, adesso=ORA) == "Lettura riuscita"
     m = {k: v["google"] for k, v in corpo.misure(c, "Ada Rossi").items()}
-    assert m["sonno"] == [("2031-08-02", 7)] and m["sonno_profondo"] == [("2031-08-02", 1.5)] and m["risvegli"] == [("2031-08-02", 11)]
-    assert m["passi"] == [("2030-06-01", 5000), ("2031-08-01", 8430)]  # zero passi: orologio nel cassetto, il giorno resta vuoto
-    assert m["distanza"][-1] == ("2031-08-01", 5.901) and m["battito_riposo"] == [("2031-08-01", 57)] and m["respiro_sonno"] == [("2031-08-01", 14.2)]
-    assert "8’430" in dentro.get("/salute?persona=Ada&sezione=corpo").text
+    assert m["sonno"] == [("2031-08-02", 17)] and m["sonno_profondo"] == [("2031-08-02", 9.5)] and m["risvegli"] == [("2031-08-02", 31)]
+    assert m["passi"] == [("2030-06-01", 75000), ("2031-08-01", 88430)]  # zero passi: orologio nel cassetto, il giorno resta vuoto
+    assert m["distanza"][-1] == ("2031-08-01", 61.901) and m["battito_riposo"] == [("2031-08-01", 157)] and m["respiro_sonno"] == [("2031-08-01", 44.2)]
+    assert "88’430" in dentro.get("/salute?persona=Ada&sezione=corpo").text
 
 
 def test_ogni_giro_rilegge_due_settimane(cloud, pc, c):  # noqa: F811
@@ -156,9 +156,9 @@ def test_app_in_prova_avvisa_un_giorno_prima_e_si_rinnova_con_un_invio(cloud, pc
     assert corpo.da_rinnovare(c) == ["google"] and not corpo.collegamenti(c)["google"]["errore"]  # legge ancora, ma avvisa
     prima = [k for k in pc("/api/pc/avvisi")["chiavi"] if k.startswith("collegamento:google:")]
     assert prima and "premi Invio" in dentro.get("/impostazioni").text and "premi Invio" in dentro.get("/salute?persona=Ada&sezione=corpo").text
-    cloud["passi"][date.today() - timedelta(20)] = 4321  # un giorno saltato mentre il permesso era scaduto
+    cloud["passi"][date.today() - timedelta(20)] = 74321  # un giorno saltato mentre il permesso era scaduto
     g.collega()  # un solo Invio: né codici né persona
-    assert not corpo.da_rinnovare(c) and 4321 in [v for _, v in corpo.misure(c, "Ada Rossi")["passi"]["google"]]
+    assert not corpo.da_rinnovare(c) and 74321 in [v for _, v in corpo.misure(c, "Ada Rossi")["passi"]["google"]]
 
 
 def test_solo_letture():
@@ -171,9 +171,9 @@ def test_si_sceglie_la_fonte_del_sonno(cloud, pc, dentro, c):  # noqa: F811
     corpo.collegato(c, "google", "Ada Rossi")
     corpo.collegato(c, "withings", "Ada Rossi")
     giro(g.QUI, pc, adesso=ORA)
-    corpo.ricevi(c, "withings", [["sonno", 1, "2031-08-02", 6.4, False]])
+    corpo.ricevi(c, "withings", [["sonno", 1, "2031-08-02", 18.4, False]])
     pagina = dentro.get("/salute?persona=Ada&sezione=corpo&periodo=tutto").text
-    assert "<strong>6.4</strong>" in pagina and "<strong>7.0</strong>" not in pagina and "Usa questa" in pagina
+    assert "<strong>18.4</strong>" in pagina and "<strong>17.0</strong>" not in pagina and "Usa questa" in pagina
     dentro.post("/salute/corpo/fonte", data={"csrf": csrf(dentro), "gruppo": "Sonno", "fonte": "google", "persona": "Ada"}, follow_redirects=False)
-    assert "<strong>7.0</strong>" in dentro.get("/salute?persona=Ada&sezione=corpo&periodo=tutto").text
+    assert "<strong>17.0</strong>" in dentro.get("/salute?persona=Ada&sezione=corpo&periodo=tutto").text
     assert json.loads(c.execute("SELECT valore FROM impostazione WHERE chiave='corpo_collegamenti'").fetchone()[0])["google"]["acceso"]

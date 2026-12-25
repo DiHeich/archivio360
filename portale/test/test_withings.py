@@ -36,7 +36,7 @@ def notte(giorno, da, a, ore, modello=32, **altro):
 
 @pytest.fixture
 def cloud(tmp_path, monkeypatch):
-    x = {"chi": 7, "viste": [], "permesso": "lungo-1", "esiti": {}, "gruppi": [gruppo(t(2031, 8, 1, 6), peso=47.4, grasso=12.6)], "notti": [notte("2031-08-02", t(2031, 8, 1, 21), t(2031, 8, 2, 5), 7.5, hr_average=58)], "pagina": 100}
+    x = {"chi": 7, "viste": [], "permesso": "lungo-1", "esiti": {}, "gruppi": [gruppo(t(2031, 8, 1, 6), peso=241.4, grasso=62.5)], "notti": [notte("2031-08-02", t(2031, 8, 1, 21), t(2031, 8, 2, 5), 17.5, hr_average=158)], "pagina": 100}
 
     def post(via, data, headers, **k):
         x["viste"].append((data["action"], data))
@@ -92,24 +92,24 @@ def acceso(c):
 
 def test_dal_cloud_alla_pagina(cloud, pc, dentro, c):  # noqa: F811
     acceso(c)
-    cloud["gruppi"] += [gruppo(t(2031, 7, 30, 22, 30), peso=48), gruppo(t(2031, 7, 30, 7), attrib=1, peso=55), gruppo(t(2020, 1, 1), attrib=4, peso=70), gruppo(t(2031, 7, 29), temperatura=36.8)]
+    cloud["gruppi"] += [gruppo(t(2031, 7, 30, 22, 30), peso=242), gruppo(t(2031, 7, 30, 7), attrib=1, peso=255), gruppo(t(2020, 1, 1), attrib=4, peso=270), gruppo(t(2031, 7, 29), temperatura=46.8)]
     cloud["pagina"] = 2
     assert giro(withings.QUI, pc, adesso=ORA) == "Lettura riuscita"
     m = corpo.misure(c, "Ada Rossi")
-    assert m["peso"]["withings"] == [("2031-07-31", 48), ("2031-08-01", 47.4)]  # 22:30 in UTC è già il giorno dopo
-    assert m["temperatura"]["withings"] == [("2031-07-29", 36.8)] and m["sonno"]["withings"] == [("2031-08-02", 7.5)]
+    assert m["peso"]["withings"] == [("2031-07-31", 242), ("2031-08-01", 241.4)]  # 22:30 in UTC è già il giorno dopo
+    assert m["temperatura"]["withings"] == [("2031-07-29", 46.8)] and m["sonno"]["withings"] == [("2031-08-02", 17.5)]
     assert not corpo.misure(c, "Ugo Rossi") and corpo.ci_sono(c) == {"Ada Rossi"}
     pagina = dentro.get("/salute?persona=Ada&sezione=corpo&periodo=tutto").text
-    assert "47.4" in pagina and "non esami medici" in pagina and "Una misura può essere di un’altra persona" in pagina
+    assert "241.4" in pagina and "non esami medici" in pagina and "Una misura può essere di un’altra persona" in pagina
     ugo = dentro.get("/salute?persona=Ugo&sezione=corpo").text
-    assert "47.4" not in ugo and "Peso, sonno e attività" not in ugo
+    assert "241.4" not in ugo and "Peso, sonno e attività" not in ugo
 
 
 def test_nei_file_non_restano_misure_ne_permessi(cloud, pc, c):
     acceso(c)
     giro(withings.QUI, pc, adesso=ORA)
     scritto = "".join(f.read_text("utf-8") for f in letture_corpo.DATI.rglob("*") if f.is_file())
-    assert set(json.loads(scritto)) == {"provato", "fermo", "fino", "gruppi", "tutto"} and "lungo" not in scritto and "47" not in scritto.replace(str(ORA), "")
+    assert set(json.loads(scritto)) == {"provato", "fermo", "fino", "gruppi", "tutto"} and "lungo" not in scritto and "241" not in scritto.replace(str(ORA), "")
 
 
 def test_quando_legge(cloud, pc, c):
@@ -128,7 +128,7 @@ def test_quando_legge(cloud, pc, c):
 
 def test_ogni_settimana_spariscono_le_misure_tolte(cloud, pc, c):
     acceso(c)
-    cloud["gruppi"].append(gruppo(t(2031, 7, 20), peso=99))
+    cloud["gruppi"].append(gruppo(t(2031, 7, 20), peso=299))
     giro(withings.QUI, pc, adesso=ORA)
     corpo.esito_giro(c, "withings", "ok")
     cloud["gruppi"].pop()
@@ -186,22 +186,22 @@ def test_solo_letture():
 
 
 def test_due_apparecchi_la_stessa_notte_non_si_sommano():
-    s = [notte("2031-08-02", 1000, 30000, 7, modello=16, hr_average=60), notte("2031-08-02", 900, 31000, 7.5, hr_average=56), notte("2031-08-02", 50000, 54000, 1, hr_average=70)]
+    s = [notte("2031-08-02", 1000, 30000, 17, modello=16, hr_average=160), notte("2031-08-02", 900, 31000, 17.5, hr_average=156), notte("2031-08-02", 50000, 54000, 1, hr_average=170)]
     x = {k: v for k, _, _, v, _ in withings.dal_sonno(s)}
-    assert x == {"sonno": 8.5, "battito_sonno": 56}
+    assert x == {"sonno": 18.5, "battito_sonno": 156}
     assert withings.dal_sonno([notte("2031-08-03", 1, 2, 0)]) == []  # una notte senza dati non è una notte a zero
 
 
 def test_un_battito_a_zero_non_e_una_misura():
-    assert {k for k, *_ in withings.dal_sonno([notte("2031-08-02", 1000, 30000, 7, hr_average=0, rr_average=0, wakeupcount=0)])} == {"sonno", "risvegli"}
+    assert {k for k, *_ in withings.dal_sonno([notte("2031-08-02", 1000, 30000, 17, hr_average=0, rr_average=0, wakeupcount=0)])} == {"sonno", "risvegli"}
 
 
 def test_medie_e_giorni_vuoti(c):
     acceso(c)
     lun = date(2031, 7, 7)
     quando = lambda g, h=6: int(datetime(g.year, g.month, g.day, h).timestamp())
-    corpo.ricevi(c, "withings", [["peso", quando(lun), lun.isoformat(), 80, False], ["peso", quando(lun, 7), lun.isoformat(), 82, False], ["peso", quando(lun + timedelta(2)), (lun + timedelta(2)).isoformat(), 84, False]])
-    assert corpo.medie(corpo.misure(c, "Ada Rossi")["peso"]["withings"], "settimana") == [(date(2031, 7, 10), 82.5, 2)]  # giorni pesati uguali, e i cinque vuoti non contano
+    corpo.ricevi(c, "withings", [["peso", quando(lun), lun.isoformat(), 280, False], ["peso", quando(lun, 7), lun.isoformat(), 282, False], ["peso", quando(lun + timedelta(2)), (lun + timedelta(2)).isoformat(), 284, False]])
+    assert corpo.medie(corpo.misure(c, "Ada Rossi")["peso"]["withings"], "settimana") == [(date(2031, 7, 10), 282.5, 2)]  # giorni pesati uguali, e i cinque vuoti non contano
     v = corpo.vista(c, "Ada Rossi", oggi=date(2031, 8, 3))
     assert v["passo"] == "settimana" and len(v["gruppi"][0]["voci"][0]["serie"]) == 1
 
@@ -213,7 +213,7 @@ def test_accanto_agli_esami_solo_medie_mensili(cloud, pc, dentro, c, metti):  # 
     acceso(c)
     giro(withings.QUI, pc, adesso=ORA)
     x = dict(corpo.nel_tempo(c, "Ada Rossi"))
-    assert x["peso"][0]["valore"] == 47.4 and x["peso"][0]["origine"] == "nessuna" and "stima dell'apparecchio" in x["peso"][0]["nota"]
+    assert x["peso"][0]["valore"] == 241.4 and x["peso"][0]["origine"] == "nessuna" and "stima dell'apparecchio" in x["peso"][0]["nota"]
     tutto = dentro.get("/salute?persona=Ada&sezione=valori").text
     assert "Da bilancia, sensori e orologi" in tutto and tutto.count('class="punto medio"') == 3 and ">2031<" in tutto
     assert "Da bilancia" not in dentro.get("/salute?persona=Ada&sezione=valori&stato=ok").text  # con un filtro sugli esami restano solo gli esami
@@ -227,12 +227,12 @@ def test_impostazioni(dentro, c):  # noqa: F811
     assert dentro.post("/impostazioni/salute/withings", data=d, follow_redirects=False).status_code == 303
     x = corpo.collegamenti(c)["withings"]
     assert (x["persona"], x["gruppi"], x["ogni"], x["chiesto"]) == ("Ugo Rossi", ["Sonno"], 24, True)
-    assert corpo.ricevi(c, "withings", [["peso", 1, "2031-01-01", 80, False]]) == 0  # un gruppo spento non entra
+    assert corpo.ricevi(c, "withings", [["peso", 1, "2031-01-01", 280, False]]) == 0  # un gruppo spento non entra
     dentro.post("/impostazioni/salute/withings", data=d | {"acceso": ""}, follow_redirects=False)
     with pytest.raises(Rifiutato):
         corpo.ricevi(c, "withings", [])
     corpo.collegato(c, "withings", "Ugo Rossi")
-    corpo.ricevi(c, "withings", [["sonno", 1, "2031-01-01", 7, False]])
+    corpo.ricevi(c, "withings", [["sonno", 1, "2031-01-01", 17, False]])
     dentro.post("/impostazioni/salute/withings", data={"csrf": d["csrf"], "azione": "cancella"}, follow_redirects=False)
     assert not c.execute("SELECT count(*) FROM corpo_misura").fetchone()[0] and not corpo.collegamenti(c)["withings"]["acceso"]
 
@@ -241,14 +241,14 @@ def test_due_fonti_una_sola_vale(c, monkeypatch):
     monkeypatch.setitem(corpo.FONTI, "altra", {"nome": "Altra", "programma": "Collega Altra", "gruppi": ("Peso e corpo",)})
     acceso(c)
     corpo.collegato(c, "altra", "Ada Rossi")
-    for f, v in (("withings", 80), ("altra", 90)):
+    for f, v in (("withings", 280), ("altra", 290)):
         corpo.ricevi(c, f, [["peso", 1, "2031-08-01", v, False]])
     voce = lambda: corpo.vista(c, "Ada Rossi", oggi=date(2031, 8, 3))["gruppi"][0]["voci"][0]
-    assert voce()["ultimo"] == "80.0"
+    assert voce()["ultimo"] == "280.0"
     corpo.scegli_fonte(c, "Ugo Rossi", "Peso e corpo", "altra")
-    assert voce()["ultimo"] == "80.0"  # la scelta di uno non cambia la pagina di un altro
+    assert voce()["ultimo"] == "280.0"  # la scelta di uno non cambia la pagina di un altro
     corpo.scegli_fonte(c, "Ada Rossi", "Peso e corpo", "altra")
-    assert voce()["ultimo"] == "90.0" and voce()["fonte"] == "Altra"
+    assert voce()["ultimo"] == "290.0" and voce()["fonte"] == "Altra"
 
 
 def test_le_misure_non_entrano_nelle_spese_della_casa(cloud, pc, c):
@@ -319,12 +319,12 @@ def finestra(cloud, pc, monkeypatch):
 def test_due_persone_con_la_stessa_app(cloud, pc, dentro, c, finestra):  # noqa: F811
     finestra(1, 7)
     primo = cloud["chiavi"]["Portale - Withings"]
-    cloud["gruppi"] = [gruppo(t(2031, 8, 1, 7), peso=61.3)]
+    cloud["gruppi"] = [gruppo(t(2031, 8, 1, 7), peso=261.3)]
     finestra(2, 8)
-    assert corpo.misure(c, "Ada Rossi")["peso"]["withings"] == [("2031-08-01", 47.4)] and corpo.misure(c, "Ugo Rossi")["peso"]["withings"] == [("2031-08-01", 61.3)]
+    assert corpo.misure(c, "Ada Rossi")["peso"]["withings"] == [("2031-08-01", 241.4)] and corpo.misure(c, "Ugo Rossi")["peso"]["withings"] == [("2031-08-01", 261.3)]
     assert cloud["chiavi"]["Portale - Withings"] == primo and cloud["chiavi"]["Portale - Withings (2)"][0] == "8" and len(cloud["chiavi"]) == 3
     ada, ugo = (dentro.get(f"/salute?persona={n}&sezione=corpo&periodo=tutto").text for n in ("Ada", "Ugo"))
-    assert "47.4" in ada and "61.3" not in ada and "61.3" in ugo and "47.4" not in ugo
+    assert "241.4" in ada and "261.3" not in ada and "261.3" in ugo and "241.4" not in ugo
     pagina = dentro.get("/impostazioni").text
     assert "Withings, Ada Rossi" in pagina and "Withings, Ugo Rossi" in pagina
     # Dati, pausa e frequenza sono di ognuno.
@@ -347,10 +347,10 @@ def test_cambiare_profilo_chiede_prima(cloud, pc, c, finestra):
     with pytest.raises(SystemExit, match="Non ho cambiato"):
         finestra(1, 9, "")
     assert cloud["chiavi"]["Portale - Withings"][0] == "7"
-    cloud["gruppi"] = [gruppo(t(2031, 8, 1, 7), peso=70)]
+    cloud["gruppi"] = [gruppo(t(2031, 8, 1, 7), peso=270)]
     cloud["permesso"] = cloud["chiavi"]["Portale - Withings"][1]
     finestra(1, 9, "SI")
-    assert corpo.misure(c, "Ada Rossi")["peso"]["withings"] == [("2031-08-01", 70)]
+    assert corpo.misure(c, "Ada Rossi")["peso"]["withings"] == [("2031-08-01", 270)]
 
 
 def test_scollegare_uno_lascia_gli_altri(cloud, pc, dentro, c, finestra):  # noqa: F811

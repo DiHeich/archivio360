@@ -22,3 +22,4 @@
 @media (max-width:75rem){.accanto-grafico{grid-template-columns:minmax(0,1fr);gap:2rem}}
 @media (max-width:48rem){.sezioni{gap:0 1.25rem}.ospite main{margin:0}.scorte{grid-template-columns:1fr}.due-parti{grid-template-columns:1fr 1fr;gap:1rem}.due-parti strong{font-size:1.5rem}.carico-casa,.fonti-casa{grid-template-columns:minmax(0,1fr)}.voci-casa .largo{display:none}.voci-casa td,.voci-casa th{padding-right:.6rem}}
 :is(#wallbox,#shelly) form+p,#wallbox .scorri+button{margin-top:1rem}
+.regola{margin-bottom:1.25rem}

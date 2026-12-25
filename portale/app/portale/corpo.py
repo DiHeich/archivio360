@@ -1,12 +1,13 @@
 """Peso, sonno, attività e temperatura letti da bilance, sensori e orologi. Sono stime degli apparecchi, tenute a parte dagli esami medici.
 
-Ogni collegamento si accende, si assegna a una persona e si regola nelle impostazioni; a leggere è il programma sul PC. Le fonti restano distinte:
+Ogni collegamento è di una persona sola, si accende e si regola nelle impostazioni; a leggere è il programma sul PC.
+Il primo di una fonte si chiama come la fonte («withings»), i successivi «withings-2», «withings-3». Le fonti restano distinte:
 per ogni gruppo ne vale una, scelta dall'utente, senza somme né medie tra apparecchi. Un giorno senza misure resta vuoto.
 """
 import json
 import math
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from . import db, persone
 from .archivio import Rifiutato
@@ -46,51 +47,65 @@ GRUPPI = list(dict.fromkeys(t[2] for t in TIPI.values()))
 NEL_GRAFICO = ("peso", "grasso_percento", "sonno", "passi", "battito_riposo")  # gli andamenti che si vedono anche accanto agli esami
 PRIME = ("peso", "grasso_percento", "sonno", "battito_sonno", "passi", "distanza", "battito_riposo", "variabilita_battito", "temperatura", "pressione_massima", "pressione_minima")  # le altre stanno piegate sotto
 PERIODI = {"3": "3 mesi", "12": "Un anno", "tutto": "Tutto"}
-VUOTO = {"acceso": False, "persona": "", "gruppi": None, "ogni": 6, "visto": None, "provato": None, "esito": "", "errore": "", "rinnova": False, "chiesto": False}
+VUOTO = {"acceso": False, "persona": "", "gruppi": None, "ogni": 6, "visto": None, "provato": None, "esito": "", "errore": "", "rinnova": False, "scade": None, "chiesto": False}
 
 
 # ---------- collegamenti ----------
+def base(chiave):
+    return chiave.partition("-")[0]
+
+
 def collegamenti(c):
-    """{fonte: stato}. La persona segue anche un nome cambiato nelle impostazioni."""
+    """{chiave: stato}. Una fonte che nessuno ha collegato c'è lo stesso, senza persona. La persona segue anche un nome cambiato nelle impostazioni."""
     salvati, fam = json.loads(db.leggi_impostazione(c, "corpo_collegamenti", "{}")), persone.elenco(c)
     esito = {}
-    for k, f in FONTI.items():
-        x = VUOTO | salvati.get(k, {})
+    for k in sorted({*salvati, *(b for b in FONTI if not any(base(s) == b for s in salvati))}, key=lambda k: (list(FONTI).index(base(k)), len(k), k)):
+        f, x = FONTI[base(k)], VUOTO | salvati.get(k, {})
         x["persona"] = persone.chi(x["persona"], fam) if x["persona"] else ""
         x["gruppi"] = list(f["gruppi"]) if x["gruppi"] is None else [g for g in f["gruppi"] if g in x["gruppi"]]
-        esito[k] = x | {"nome": f["nome"], "programma": f["programma"], "tutti": f["gruppi"]}
+        x["scade_presto"] = bool(x["scade"]) and datetime.fromisoformat(x["scade"]) - datetime.now(timezone.utc) < timedelta(days=1)
+        esito[k] = x | {"fonte": base(k), "nome": f["nome"], "programma": f["programma"], "tutti": f["gruppi"]}
     return esito
 
 
-def _segna(c, fonte, **k):
-    if fonte not in FONTI:
-        raise Rifiutato("Questo collegamento non esiste")
+def _segna(c, chiave, **k):
     s = json.loads(db.leggi_impostazione(c, "corpo_collegamenti", "{}"))
-    s[fonte] = s.get(fonte, {}) | k
+    if chiave not in s:
+        raise Rifiutato("Questo collegamento non esiste più: ricarica la pagina")
+    s[chiave] |= k
     db.scrivi_impostazione(c, "corpo_collegamenti", json.dumps(s, ensure_ascii=False))
 
 
-def regola(c, fonte, acceso, persona, gruppi, ogni):
-    if fonte not in FONTI:
+def regola(c, chiave, acceso, persona, gruppi, ogni):
+    if base(chiave) not in FONTI:
         raise Rifiutato("Questo collegamento non esiste")
+    fonte = FONTI[base(chiave)]
+    if any(k != chiave and x["fonte"] == base(chiave) and x["persona"] == persona for k, x in collegamenti(c).items()):
+        raise Rifiutato(f"{fonte['nome']} è già collegato per {persona}")
     if persona not in {f["nome"] for f in persone.elenco(c)}:
         raise Rifiutato("Scegli di chi sono le misure")
-    if not (gruppi := [g for g in FONTI[fonte]["gruppi"] if g in gruppi]):
+    if not (gruppi := [g for g in fonte["gruppi"] if g in gruppi]):
         raise Rifiutato("Scegli almeno un tipo di dati, oppure spegni il collegamento")
     if ogni not in OGNI:
         raise Rifiutato("Scegli ogni quanto aggiornare")
     with db.transazione(c):
-        _segna(c, fonte, acceso=bool(acceso), persona=persona, gruppi=gruppi, ogni=ogni, chiesto=bool(acceso))
-        db.annota(c, db.TU, f"cambiato il collegamento «{FONTI[fonte]['nome']}»: {'acceso' if acceso else 'spento'}")
+        _segna(c, chiave, acceso=bool(acceso), persona=persona, gruppi=gruppi, ogni=ogni, chiesto=bool(acceso))
+        db.annota(c, db.TU, f"cambiato un collegamento «{fonte['nome']}»: {'acceso' if acceso else 'spento'}")
 
 
 def collegato(c, fonte, persona):
-    """Il programma sul PC ha avuto l'autorizzazione: da qui il collegamento è acceso."""
+    """Il programma sul PC ha avuto l'autorizzazione di questa persona. Dà la chiave del suo collegamento: quella che aveva già, o una nuova."""
+    if fonte not in FONTI:
+        raise Rifiutato("Questo collegamento non esiste")
     if persona not in {f["nome"] for f in persone.elenco(c)}:
         raise Rifiutato("Questa persona non è nell'elenco della famiglia")
     with db.transazione(c):
-        _segna(c, fonte, acceso=True, persona=persona, rinnova=False, errore="", chiesto=True)
-        db.annota(c, db.TU, f"autorizzato il collegamento «{FONTI[fonte]['nome']}»")
+        s = json.loads(db.leggi_impostazione(c, "corpo_collegamenti", "{}"))
+        chiave = next((k for k, x in collegamenti(c).items() if x["fonte"] == fonte and x["persona"] == persona), None) or next(k for k in (fonte, *(f"{fonte}-{n}" for n in range(2, 100))) if k not in s)
+        s[chiave] = s.get(chiave, {}) | dict(acceso=True, persona=persona, rinnova=False, scade=None, errore="", chiesto=True)
+        db.scrivi_impostazione(c, "corpo_collegamenti", json.dumps(s, ensure_ascii=False))
+        db.annota(c, db.TU, f"autorizzato un collegamento «{FONTI[fonte]['nome']}»")
+    return chiave
 
 
 def chiedi(c, fonte):
@@ -99,22 +114,24 @@ def chiedi(c, fonte):
 
 def per_il_pc(c):
     """Che cosa deve leggere il programma sul PC."""
-    return {k: {n: x[n] for n in ("acceso", "gruppi", "ogni", "chiesto")} | {"letto": bool(x["visto"])} for k, x in collegamenti(c).items()}
+    return {k: {n: x[n] for n in ("fonte", "persona", "acceso", "gruppi", "ogni", "chiesto")} | {"letto": bool(x["visto"]), "rinnova": x["rinnova"] or x["scade_presto"]} for k, x in collegamenti(c).items()}
 
 
-def esito_giro(c, fonte, esito="", errore="", rinnova=False):
-    ora = db.iso()
-    _segna(c, fonte, provato=ora, esito=str(esito)[:200], errore=str(errore)[:200], rinnova=bool(rinnova), chiesto=False, **({} if errore else {"visto": ora}))
+def esito_giro(c, fonte, esito="", errore="", rinnova=False, scade=None):
+    """`scade` è l'ora, in secondi, in cui il permesso finisce da solo. Vuoto se dura."""
+    ora, scade = db.iso(), scade and datetime.fromtimestamp(int(scade), timezone.utc).isoformat()
+    _segna(c, fonte, provato=ora, esito=str(esito)[:200], errore=str(errore)[:200], rinnova=bool(rinnova), scade=scade, chiesto=False, **({} if errore else {"visto": ora}))
 
 
-def togli(c, fonte):
-    """Cancella le misure di una fonte: restano dal produttore, e ricollegando tornano."""
-    if fonte not in FONTI:
-        raise Rifiutato("Questo collegamento non esiste")
+def togli(c, chiave):
+    """Scollega una persona e cancella le sue misure: restano dal produttore, e ricollegando tornano. Il permesso lo toglie il programma sul PC, al giro dopo."""
+    s = json.loads(db.leggi_impostazione(c, "corpo_collegamenti", "{}"))
+    if not s.pop(chiave, None):
+        raise Rifiutato("Questo collegamento non esiste più: ricarica la pagina")
     with db.transazione(c):
-        n = c.execute("DELETE FROM corpo_misura WHERE fonte=?", (fonte,)).rowcount
-        _segna(c, fonte, acceso=False, visto=None, esito="", errore="", rinnova=False, chiesto=False)
-        db.annota(c, db.TU, f"cancellate le misure di «{FONTI[fonte]['nome']}»")
+        n = c.execute("DELETE FROM corpo_misura WHERE fonte=?", (chiave,)).rowcount
+        db.scrivi_impostazione(c, "corpo_collegamenti", json.dumps(s, ensure_ascii=False))
+        db.annota(c, db.TU, f"tolto un collegamento «{FONTI[base(chiave)]['nome']}» con le sue misure")
     return n
 
 
@@ -142,10 +159,10 @@ def ricevi(c, fonte, misure, tutto=False):
     return len(righe)
 
 
-def scegli_fonte(c, gruppo, fonte):
+def scegli_fonte(c, persona, gruppo, fonte):
     if gruppo not in GRUPPI or fonte not in FONTI:
         raise Rifiutato("Questa scelta non esiste")
-    db.scrivi_impostazione(c, f"corpo_fonte:{gruppo}", fonte)
+    db.scrivi_impostazione(c, f"corpo_fonte:{persona}:{gruppo}", fonte)
 
 
 def misure(c, persona):
@@ -155,7 +172,7 @@ def misure(c, persona):
         if x["persona"] == persona:
             for r in c.execute("SELECT tipo, giorno, valore FROM corpo_misura WHERE fonte=? AND NOT dubbia ORDER BY quando", (f,)):
                 if TIPI[r["tipo"]][2] in x["gruppi"]:
-                    esito[r["tipo"]][f].append((r["giorno"], r["valore"]))
+                    esito[r["tipo"]][x["fonte"]].append((r["giorno"], r["valore"]))
     return esito
 
 
@@ -165,8 +182,8 @@ def ci_sono(c):
     return {x["persona"] for k, x in collegamenti(c).items() if k in piene}
 
 
-def _principale(c, gruppo, fonti):
-    scelta = db.leggi_impostazione(c, f"corpo_fonte:{gruppo}")
+def _principale(c, persona, gruppo, fonti):
+    scelta = db.leggi_impostazione(c, f"corpo_fonte:{persona}:{gruppo}")
     return scelta if scelta in fonti else next(k for k in FONTI if k in fonti)
 
 
@@ -205,7 +222,7 @@ def vista(c, persona, periodo="", oggi=None):
         fonti = [k for k in FONTI if any(k in x for t, x in tutte.items() if TIPI[t][2] == gruppo)]
         if not fonti:
             continue
-        principale, voci = _principale(c, gruppo, fonti), []
+        principale, voci = _principale(c, persona, gruppo, fonti), []
         for tipo, (nome, unita, g, _, come) in TIPI.items():
             if g != gruppo or tipo not in tutte:
                 continue
@@ -216,7 +233,7 @@ def vista(c, persona, periodo="", oggi=None):
             voci.append(dict(tipo=tipo, nome=nome, unita=unita, come=come, fonte=FONTI[fonte]["nome"], giorno=punti[-1][0], ultimo=scrivi(punti[-1][1], tipo), serie=serie,
                              cambio=scrivi(abs(d), tipo) if (d := serie[-1][1] - serie[0][1] if come == "media" and len(serie) > 2 else 0) and round(abs(d), TIPI[tipo][3]) else "", su=d > 0))
         gruppi.append(dict(nome=gruppo, voci=voci, fonti=fonti, fonte=principale))
-    dubbie = sum(n for f, n in c.execute("SELECT fonte, count(DISTINCT quando) FROM corpo_misura WHERE dubbia GROUP BY fonte").fetchall() if collegamenti(c)[f]["persona"] == persona)
+    dubbie = sum(n for f, n in c.execute("SELECT fonte, count(DISTINCT quando) FROM corpo_misura WHERE dubbia GROUP BY fonte").fetchall() if collegamenti(c).get(f, VUOTO)["persona"] == persona)
     return dict(gruppi=gruppi, periodo=periodo, periodi=PERIODI, da=da, a=oggi, passo=passo, dubbie=dubbie)
 
 
@@ -227,12 +244,12 @@ def nel_tempo(c, persona):
         if tipo in tutte:
             nome, unita, gruppo, _, _ = TIPI[tipo]
             gr = [k for k in FONTI if any(k in x for t, x in tutte.items() if TIPI[t][2] == gruppo)]
-            f = p if (p := _principale(c, gruppo, gr)) in tutte[tipo] else next(iter(tutte[tipo]))
+            f = p if (p := _principale(c, persona, gruppo, gr)) in tutte[tipo] else next(iter(tutte[tipo]))
             esito.append((tipo, [dict(data=g.isoformat(), valore=v, limiti={"minimo": None, "massimo": None}, origine="nessuna", segno="medio",
                                       nota=f"{nome}: {scrivi(v, tipo)} {unita}, media di {g:%m.%Y} su {n} {'giorno' if n == 1 else 'giorni'}. {FONTI[f]['nome']}, stima dell'apparecchio") for g, v, n in medie(tutte[tipo][f], "mese")]))
     return esito
 
 
 def da_rinnovare(c):
-    """I collegamenti accesi che non leggono più finché l'utente non li autorizza di nuovo."""
-    return [k for k, x in collegamenti(c).items() if x["acceso"] and x["rinnova"]]
+    """I collegamenti accesi che non leggono più finché l'utente non li autorizza di nuovo, o che lo faranno entro un giorno."""
+    return [k for k, x in collegamenti(c).items() if x["acceso"] and (x["rinnova"] or x["scade_presto"])]

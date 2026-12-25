@@ -1,6 +1,6 @@
-"""Scarica da mySES le fatture nuove e i consumi di tutto lo stabile, una volta alla settimana. Legge soltanto: non apre pagine di pagamento, dati cliente o lettura contatore.
+"""Scarica da mySES le fatture nuove e i consumi di tutto lo stabile, una volta alla settimana o quando dice l'utente. Legge soltanto: non apre pagine di pagamento, dati cliente o lettura contatore.
 
-Uso:  python myses.py            un giro, se è passata una settimana
+Uso:  python myses.py            un giro, se è il momento scelto nelle impostazioni
       python myses.py ora        un giro subito
       python myses.py collega    chiede e-mail e password, le mette in Gestione credenziali di Windows e fa la prima prova
       python myses.py controlla  apre solo la pagina d'ingresso, senza credenziali
@@ -24,6 +24,7 @@ import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+import casa_comune
 import comune
 import segreti_windows
 
@@ -31,7 +32,6 @@ DATI = Path(__file__).resolve().parents[1] / "dati"
 POSTA = Path(os.environ.get("SCANSIONI_CARTELLA") or Path(__file__).resolve().parents[2] / "scansione") / "posta"
 CREDENZIALE = "Portale Archivio360 - mySES"
 SITO = "https://my.ses.ch"
-GIORNI = 7
 # Il programma che guida il browser: versione fissa, scaricata dal registro npm e controllata prima di ogni uso.
 VERSIONE = "0.45.1"
 PACCO = f"https://registry.npmjs.org/@agent-browser/cli-win32-x64-msvc/-/cli-win32-x64-msvc-{VERSIONE}.tgz"
@@ -403,7 +403,7 @@ def controlla(sito=SITO):
         b.chiudi()
 
 
-def giro(utente, password, sito=SITO, visibile=False, manda=manda_consumi, oggi=None):
+def giro(utente, password, sito=SITO, visibile=False, manda=manda_consumi, oggi=None, cosa=("fatture", "consumi")):
     """Fatture nuove e consumi dall'inizio del mese scorso. Restituisce la frase da mostrare."""
     oggi, s = oggi or date.today(), stato()
     b, sessione = apri(utente, password, sito, visibile)
@@ -417,8 +417,8 @@ def giro(utente, password, sito=SITO, visibile=False, manda=manda_consumi, oggi=
             stato({"viste": sorted(viste | {x[2] for x in nuove})})
 
     dal = (oggi.replace(day=1) - timedelta(1)).replace(day=1)
-    passi = [("fatture", scarica_fatture)] + [
-        (nome, lambda numero=numero, nome=nome: manda(consumi(b, sessione, numero, dal, oggi), f"ses-{nome}-{dal}_{oggi}.csv")) for numero, nome in ((221, "consumo"), (230, "immissione"))]
+    passi = [("fatture", scarica_fatture)] * ("fatture" in cosa) + [
+        (nome, lambda numero=numero, nome=nome: manda(consumi(b, sessione, numero, dal, oggi), f"ses-{nome}-{dal}_{oggi}.csv")) for numero, nome in ((221, "consumo"), (230, "immissione")) if "consumi" in cosa]
     try:
         (DATI / "myses_pagina.txt").unlink(missing_ok=True)
         for passo, fai in passi:  # un passo che non riesce non ferma gli altri
@@ -436,34 +436,39 @@ def giro(utente, password, sito=SITO, visibile=False, manda=manda_consumi, oggi=
     if guasti:
         fatto = f"{n} fatture nuove per lo scanner. " if n else ""
         raise Guasto(fatto + ". ".join(dict.fromkeys(guasti)))
-    return f"{'Nessuna fattura nuova' if not n else '1 fattura nuova per lo scanner' if n == 1 else f'{n} fatture nuove per lo scanner'}. Consumi aggiornati."
+    trovate = f"{'Nessuna fattura nuova' if not n else '1 fattura nuova per lo scanner' if n == 1 else f'{n} fatture nuove per lo scanner'}."
+    return " ".join([trovate] * ("fatture" in cosa) + ["Consumi aggiornati."] * ("consumi" in cosa))
 
 
 def prova(forza=False, visibile=False):
-    s, chiama = stato(), comune.portale()
+    s, chiama, adesso = stato(), comune.portale(), datetime.now(timezone.utc)
     if s.get("fermo"):
         if forza:
-            chiama("/api/pc/casa/giro", {"fonte": "myses", "errore": s["fermo"]})
-        return None
-    if not forza and s.get("ultimo") and datetime.now(timezone.utc) - datetime.fromisoformat(s["ultimo"]) < timedelta(days=GIORNI):
+            chiama("/api/pc/casa/giro", {"fonte": "myses", "errore": s["fermo"], "rinnova": True})
         return None
     if not (c := segreti_windows.leggi(CREDENZIALE)):
         if forza:
             chiama("/api/pc/casa/giro", {"fonte": "myses", "errore": "mySES non è collegato: sul PC apri «Collega mySES»"})
         return None
-    stato({"ultimo": datetime.now(timezone.utc).isoformat()})  # prima di provare: anche un giro interrotto conta
     try:
-        esito = {"esito": giro(*c, visibile=visibile)}
+        x = casa_comune.scelte(chiama, "myses")
+    except (OSError, ValueError, KeyError) as e:
+        return print("Il portale non risponde:", type(e).__name__)
+    if not casa_comune.tocca(x, forza, datetime.fromisoformat(s["ultimo"]).timestamp() if s.get("ultimo") else 0, adesso.timestamp()):
+        return None
+    stato({"ultimo": adesso.isoformat()})  # prima di provare: anche un giro interrotto conta
+    try:
+        esito = {"esito": giro(*c, visibile=visibile, cosa=x["cosa"])}
     except Fermo as e:
         stato({"fermo": str(e)})
-        esito = {"errore": str(e)}
+        esito = {"errore": str(e), "rinnova": True}
     except NonAperto as e:
-        stato({"ultimo": (datetime.now(timezone.utc) - timedelta(days=GIORNI - 1)).isoformat()})
+        stato({"ultimo": (adesso - timedelta(hours=x["ogni"] - 24)).isoformat()})
         esito = {"errore": f"La pagina d'ingresso di mySES non si è aperta in tre tentativi ({e}). Non ho scritto la password. Riprovo domani, oppure premi «Aggiorna ora»."}
     except Guasto as e:
-        esito = {"errore": f"{e}. Riprovo tra una settimana, oppure premi «Aggiorna ora»."}
+        esito = {"errore": f"{e}. Ci riprovo da solo al prossimo giro, oppure premi «Aggiorna ora»."}
     except Exception as e:  # mai il testo dell'errore: potrebbe contenere dati della pagina
-        esito = {"errore": f"Il giro su mySES si è interrotto ({type(e).__name__}). Riprovo tra una settimana, oppure premi «Aggiorna ora»."}
+        esito = {"errore": f"Il giro su mySES si è interrotto ({type(e).__name__}). Ci riprovo da solo al prossimo giro, oppure premi «Aggiorna ora»."}
     print(esito.get("esito") or esito["errore"])
     chiama("/api/pc/casa/giro", {"fonte": "myses"} | esito)
     return esito
@@ -477,6 +482,10 @@ def collega():
         sys.exit("Non ho salvato niente.")
     segreti_windows.conserva(CREDENZIALE, utente, password)
     stato({"fermo": None, "ultimo": None})
+    try:
+        casa_comune.collegato("myses")
+    except (OSError, ValueError):
+        sys.exit("Ho salvato e-mail e password, ma il portale non risponde. Accendilo: poi parte da solo.")
     print("\nFaccio subito una prova: si apre un Chrome vuoto. Non toccarlo, si chiude da solo in un paio di minuti.\n")
     prova(True, visibile=True)
 
@@ -488,7 +497,8 @@ def main():
     elif cosa == "controlla":
         print("La pagina d'ingresso si apre." if controlla() else "La pagina d'ingresso non si apre.")
     elif cosa == "scollega":
-        print("Tolte." if segreti_windows.togli(CREDENZIALE) else "Non c'era niente da togliere.")
+        casa_comune.togli("myses", "mySES", [CREDENZIALE])
+        stato({"fermo": None, "ultimo": None})  # le fatture già consegnate restano segnate: ricollegando non arrivano due volte
     else:
         prova(cosa == "ora")
 

@@ -1,7 +1,7 @@
 """Porta nel portale i consumi dei contatori Shelly Pro 3EM: dal cloud Shelly, e dai contatori nella rete di casa quando il cloud non c'è o ha un buco. Legge soltanto: non manda comandi e non cambia niente.
 
-Uso:  python shelly.py             un giro
-      python shelly.py ora         lo stesso, chiesto da «Aggiorna ora»
+Uso:  python shelly.py             un giro, se è il momento scelto nelle impostazioni
+      python shelly.py ora         subito, chiesto da «Aggiorna ora»
       python shelly.py collega     cerca i contatori, chiede la password e la mette in Gestione credenziali di Windows
       python shelly.py cloud       chiede indirizzo e chiave del cloud Shelly e li mette in Gestione credenziali di Windows
       python shelly.py scollega    toglie le password e la chiave
@@ -22,6 +22,7 @@ from pathlib import Path
 
 import httpx
 
+import casa_comune
 import comune
 import segreti_windows
 
@@ -267,6 +268,7 @@ def giro(chiama, adesso=None):
     limite = f"{datetime.fromtimestamp(adesso - 50 * GIORNO):%Y-%m}"
     a_posto = lambda id_: adesso - s.get("cloud_visto", 0) < 2 * GIORNO and nuvola.get(id_, {}).get("mesi") and all(n <= 8 for m, (_, n) in nuvola[id_]["mesi"].items() if m >= limite)
     da_leggere = {id_: x for id_, x in noti.items() if not a_posto(id_)}  # il contatore tiene due mesi: si legge solo se al cloud manca qualcosa
+    serve = bool(da_leggere)
     if s.get("fermo") and da_leggere:
         if not nuvola:
             raise Fermo(s["fermo"])
@@ -299,7 +301,7 @@ def giro(chiama, adesso=None):
                 invio.append({"id": id_, "nome": (pronti.get(id_) or nuvola[id_])["nome"], "dal": min(dal + [f"{m}-01" for m in suoi]), "mesi": kwh, "mancano": mancano})
             indietro = min((x["dati"]["fino"] for id_, x in pronti.items() if id_ in da_leggere), default=adesso)
         if invio:
-            chiama("/api/pc/casa/shelly", {"dispositivi": invio, "errore": ". ".join(guasti.values()), "esito": "" if finito else f"Sto leggendo lo storico, arrivato al {datetime.fromtimestamp(indietro):%d.%m.%Y}."})
+            chiama("/api/pc/casa/shelly", {"dispositivi": invio, "errore": ". ".join(guasti.values()), "rinnova": bool(chiave and s.get("cloud_fermo") or serve and s.get("fermo")), "esito": "" if finito else f"Sto leggendo lo storico, arrivato al {datetime.fromtimestamp(indietro):%d.%m.%Y}."})
         return len(invio)
 
     if nuvola and da_leggere:  # il cloud è già pronto: non aspetta la lettura lenta
@@ -324,6 +326,14 @@ def prova(forza=False):
     if not (blocco := solo_uno()):
         return print("Sto già leggendo gli Shelly.")
     try:
+        s, adesso = stato(), int(time.time())
+        try:
+            if not casa_comune.tocca(casa_comune.scelte(chiama, "shelly"), forza, s.get("provato", 0), adesso):
+                return
+        except (OSError, ValueError, KeyError) as e:
+            return print("Il portale non risponde:", type(e).__name__)
+        if (DATI / "shelly.json").is_file():
+            stato(s | {"provato": adesso})
         detto = giro(chiama)
         if detto is None and forza:
             raise Guasto("Gli Shelly non sono collegati: sul PC apri «Collega Shelly»")
@@ -331,10 +341,10 @@ def prova(forza=False):
             print(detto)
     except (Fermo, Guasto) as e:
         print(e)
-        chiama("/api/pc/casa/giro", {"fonte": "shelly", "errore": str(e)})
+        chiama("/api/pc/casa/giro", {"fonte": "shelly", "errore": str(e), "rinnova": isinstance(e, Fermo)})
     except Exception as e:  # mai il testo dell'errore: potrebbe contenere indirizzi o dati
-        print(f"Il giro sugli Shelly si è interrotto ({type(e).__name__}). Riprovo tra un'ora.")
-        chiama("/api/pc/casa/giro", {"fonte": "shelly", "errore": f"Il giro sugli Shelly si è interrotto ({type(e).__name__}). Riprovo tra un'ora."})
+        print(f"Il giro sugli Shelly si è interrotto ({type(e).__name__}). Ci riprovo da solo.")
+        chiama("/api/pc/casa/giro", {"fonte": "shelly", "errore": f"Il giro sugli Shelly si è interrotto ({type(e).__name__}). Ci riprovo da solo."})
     finally:
         blocco.close()
 
@@ -371,9 +381,10 @@ def collega():
     if not (blocco := solo_uno()):
         sys.exit("\nIn questo momento il portale sta leggendo gli Shelly. Riapri «Collega Shelly» tra un'ora.")
     adesso_ = stato().get("contatori", {})  # quello che c'è sul disco può essere più avanti di quando si è aperta la finestra
-    stato({k: v for k, v in stato().items() if k != "fermo"} | {"contatori": adesso_ | {k: x | {"dati": adesso_.get(k, {}).get("dati", {})} for k, x in buoni.items()}})
+    stato({k: v for k, v in stato().items() if k not in ("fermo", "provato")} | {"contatori": adesso_ | {k: x | {"dati": adesso_.get(k, {}).get("dati", {})} for k, x in buoni.items()}})
     blocco.close()
     try:
+        casa_comune.collegato("shelly")
         comune.portale()("/api/pc/casa/giro", {"fonte": "shelly", "errore": "Collegati. Lo storico si legge da solo, la prima volta può durare più di un'ora."})
     except (OSError, ValueError):
         pass
@@ -417,19 +428,19 @@ def collega_cloud():
         stato({k: v for k, v in stato().items() if k != "cloud_fermo"})
         blocco.close()
     try:
-        comune.portale()("/api/pc/casa/chiedi", {"fonte": "shelly"})
+        casa_comune.collegato("shelly", True)
         print("Puoi chiudere questa finestra: tra qualche minuto i consumi compaiono in Spese della casa, Dati.")
     except (OSError, ValueError):
-        print("Puoi chiudere questa finestra: il portale li legge entro un'ora.")
+        print("Puoi chiudere questa finestra: il portale li legge da solo.")
 
 
 def scollega():
-    s = stato()
-    segreti_windows.togli(f"{CREDENZIALE} cloud")
-    for id_ in s.get("contatori", {}):
-        segreti_windows.togli(f"{CREDENZIALE} {id_}")
-    stato({"contatori": {}})
-    print("Tolte.")
+    if not (blocco := solo_uno()):  # chi sta leggendo riscriverebbe lo stato: si riprova quando ha finito
+        sys.exit("In questo momento il portale sta leggendo gli Shelly. Riprovo tra poco.")
+    try:
+        casa_comune.togli("shelly", "Shelly", [f"{CREDENZIALE} {x}" for x in ("cloud", *stato().get("contatori", {}))], [DATI / "shelly.json"])
+    finally:
+        blocco.close()
 
 
 if __name__ == "__main__":

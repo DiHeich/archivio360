@@ -21,6 +21,7 @@ ACCESSO, GETTONE = "https://accounts.google.com/o/oauth2/v2/auth", "https://oaut
 DATI_ = "https://health.googleapis.com/v4/users/me/dataTypes/"
 APPARECCHI = "users/me/dataSourceFamilies/google-wearables"
 RITORNO = "http://localhost:8990/google"
+IDENTITA = "https://health.googleapis.com/v4/users/me/identity"  # solo un numero, per non collegare due volte lo stesso account
 AMBITI = [f"https://www.googleapis.com/auth/googlehealth.{x}.readonly" for x in ("sleep", "activity_and_fitness", "health_metrics_and_measurements")]
 PAUSA = .25  # il limite è 300 richieste al minuto
 # un valore al giorno: tipo Google -> (campo della risposta, valore, tipo del portale, gruppo)
@@ -51,19 +52,37 @@ def _gettone(dati):
     raise Guasto(f"Google ha risposto con l'errore {codice}")
 
 
-def entra():
-    app, permesso = segreti_windows.leggi(QUI.app), segreti_windows.leggi(QUI.permesso)
-    if not app or not permesso:
+def entra(permesso):
+    app, lungo = segreti_windows.leggi(QUI.app), segreti_windows.leggi(permesso)
+    if not app or not lungo:
         raise Fermo("Google Health non è collegato su questo PC")
-    return _gettone({"grant_type": "refresh_token", "client_id": app[0], "client_secret": app[1], "refresh_token": permesso[1]})["access_token"]
+    d = _gettone({"grant_type": "refresh_token", "client_id": app[0], "client_secret": app[1], "refresh_token": lungo[1]})
+    breve, dura = d["access_token"], d.get("refresh_token_expires_in")
+    if lungo[0] == QUI.fonte:  # permesso dato con la prima versione: di chi è si chiede adesso
+        try:
+            segreti_windows.conserva(permesso, _chi(breve), lungo[1])
+        except Guasto:
+            pass  # si legge lo stesso, e si riprova al giro dopo
+    return breve, dura
+
+
+def _chi(gettone):
+    chi = str(_leggi("GET", IDENTITA, gettone).get("healthUserId") or "")
+    if not chi:
+        raise Guasto("Google ha risposto in un modo che non riconosco")
+    return chi
 
 
 def chiedi(gettone, tipo, azione, **k):
-    """Le due sole letture possibili: `reconcile` e `dailyRollUp`."""
+    """Le due sole letture possibili delle misure: `reconcile` e `dailyRollUp`."""
     if azione not in ("reconcile", "dailyRollUp") or tipo not in ("sleep", *AL_GIORNO, *SOMME):
         raise ValueError("richiesta non ammessa")
     time.sleep(PAUSA)
-    codice, d = _manda("GET" if azione == "reconcile" else "POST", f"{DATI_}{tipo}/dataPoints:{azione}", headers={"Authorization": f"Bearer {gettone}"}, **k)
+    return _leggi("GET" if azione == "reconcile" else "POST", f"{DATI_}{tipo}/dataPoints:{azione}", gettone, **k)
+
+
+def _leggi(metodo, via, gettone, **k):
+    codice, d = _manda(metodo, via, headers={"Authorization": f"Bearer {gettone}"}, **k)
     if codice == 200:
         return d
     motivi = {x.get("reason") for x in (d.get("error") or {}).get("details") or [] if isinstance(x, dict)}
@@ -130,8 +149,8 @@ def somme(gettone, tipo, da, a):
     return esito
 
 
-def leggi(voluti, s, tutto, adesso):
-    gettone, misure = entra(), []
+def leggi(permesso, voluti, s, tutto, adesso):
+    (gettone, dura), misure = entra(permesso), []
     fine = date.fromtimestamp(adesso) + timedelta(1)
     da = None if tutto else fine - timedelta(15)
     if "Sonno" in voluti:
@@ -149,7 +168,7 @@ def leggi(voluti, s, tutto, adesso):
             vuoti, a = 0 if passi else vuoti + 1, inizio
             if da or a.year < 2009:
                 break
-    return misure, {}
+    return misure, {"scade": adesso + int(dura)} if dura and not s.get("scade") else {}
 
 
 QUI = Collegamento("google", "Google Health", leggi)
@@ -161,9 +180,10 @@ def scambia(app, codice):
         raise Guasto("Nella pagina di Google vanno spuntate tutte le caselle, sono tutte di sola lettura")
     if not d.get("refresh_token"):
         raise Guasto("Google non ha dato il permesso per gli aggiornamenti automatici")
-    segreti_windows.conserva(QUI.permesso, "google", d["refresh_token"])
-    if d.get("refresh_token_expires_in"):
-        print("\nAttenzione: il tuo progetto Google è ancora in prova e l'autorizzazione dura solo sette giorni. In https://console.cloud.google.com/auth/audience premi «Publish app», poi riapri questa finestra.")
+    chi, dura = _chi(d["access_token"]), int(d.get("refresh_token_expires_in") or 0)
+    if dura:
+        print(f"\nIl tuo progetto Google è in prova, quindi l'autorizzazione dura {round(dura / 86400)} giorni. Il portale avvisa un giorno prima: basta riaprire questo programma e premere Invio, senza riscrivere i codici.\nPer non doverlo rifare, in https://console.cloud.google.com/auth/audience premi «Pubblica app», se il pulsante è attivo.")
+    return chi, d["refresh_token"], dura or None
 
 
 def collega():
@@ -171,12 +191,12 @@ def collega():
 
 Il programma legge sonno, passi, distanza e battito. Non può cambiare o cancellare niente nel tuo account.""", f"""Serve un tuo progetto Google gratuito, da creare una volta sola:
 1. Apri https://console.cloud.google.com/projectcreate con lo stesso account Google dell'orologio e crea un progetto.
-2. Apri https://console.cloud.google.com/apis/library/health.googleapis.com e premi «Enable».
-3. Apri https://console.cloud.google.com/auth/overview, premi «Get started», scegli «External» e metti la tua e-mail.
-4. In «Audience» premi «Publish app». Senza questo passo l'autorizzazione scade ogni sette giorni.
-5. In «Clients» crea un client «Web application» e in «Authorized redirect URIs» metti: {RITORNO}
+2. Apri https://console.cloud.google.com/apis/library/health.googleapis.com e premi «Abilita» («Enable»).
+3. Apri https://console.cloud.google.com/auth/overview, premi «Inizia» («Get started»), scegli «Esterno» («External») e metti la tua e-mail.
+4. In «Pubblico» («Audience») premi «Pubblica app» («Publish app»). Se il pulsante resta spento va bene lo stesso: in «Utenti di prova» aggiungi l'account Google di ogni persona. In prova l'autorizzazione dura sette giorni, il portale avvisa un giorno prima e per rinnovarla basta riaprire questo programma.
+5. In «Client» («Clients») crea un client «Applicazione web» («Web application») e in «URI di reindirizzamento autorizzati» («Authorized redirect URIs») metti: {RITORNO}
 6. Compaiono Client ID e Client secret: copiali qui.""", ACCESSO,
-                {"scope": " ".join(AMBITI), "access_type": "offline", "prompt": "consent"}, RITORNO, scambia,
+                {"scope": " ".join(AMBITI), "access_type": "offline", "prompt": "select_account consent"}, RITORNO, scambia,
                 "Entra con l'account Google di {persona}. Google avvisa che l'app non è verificata: è il tuo progetto, quindi scegli «Advanced» o «Avanzate» e continua. Poi spunta tutte le caselle.")
 
 

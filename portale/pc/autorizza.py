@@ -48,7 +48,9 @@ def codice(accesso, parametri, ritorno, attesa=300, apri=webbrowser.open):
         raise Negata(f"Un altro programma usa la porta {giusto.port}: chiudilo e riprova") from None
     with server:
         server.timeout, fine = 1, time.monotonic() + attesa
-        apri(accesso + "?" + urlencode(parametri | {"response_type": "code", "redirect_uri": ritorno, "state": atteso}))
+        indirizzo = accesso + "?" + urlencode(parametri | {"response_type": "code", "redirect_uri": ritorno, "state": atteso})
+        print(f"\nSe il browser entra da solo con l'account di un'altra persona, copia questo indirizzo in una finestra in incognito:\n{indirizzo}\n")
+        apri(indirizzo)
         while not esito and time.monotonic() < fine:
             server.handle_request()
     if "code" not in esito:
@@ -73,11 +75,11 @@ def uno_alla_volta(file: Path):
             msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
 
 
-def scegli_persona(nomi):
+def scegli_persona(nomi, note={}):
     """Di chi sono le misure, tra le persone scritte nelle impostazioni del portale."""
     if len(nomi) == 1:
         return nomi[0]
-    print("\nDi chi sono le misure?\n" + "\n".join(f"{i}. {n}" for i, n in enumerate(nomi, 1)))
+    print("\nDi chi sono le misure?\n" + "\n".join(f"{i}. {n}" + (f" ({note[n]})" if n in note else "") for i, n in enumerate(nomi, 1)))
     while not (x := input("Numero, poi Invio: ").strip()).isdigit() or not 1 <= int(x) <= len(nomi):
         pass
     return nomi[int(x) - 1]

@@ -47,15 +47,29 @@ def mezzogiorno(giorno):
     return int(datetime.fromisoformat(giorno + "T12:00:00+00:00").timestamp())
 
 
+class Manca(Fermo):
+    """Il permesso c'è ma non basta per tutto: `misure` e `ricorda` sono quello che si è potuto leggere."""
+
+    def __init__(self, testo, misure, ricorda):
+        super().__init__(testo)
+        self.misure, self.ricorda = misure, ricorda
+
+
 class Collegamento:
-    """`fonte` è il nome per il portale; `leggi(voluto, stato, tutto, adesso)` dà le misure e che cosa ricordare per la prossima volta."""
+    """Una fonte, con un collegamento per ogni persona: stessa app, permessi separati.
+    `leggi(permesso, voluti, stato, tutto, adesso)` dà le misure e che cosa ricordare per la prossima volta."""
 
     def __init__(self, fonte, nome, leggi):
         self.fonte, self.nome, self.leggi = fonte, nome, leggi
-        self.app, self.permesso = f"Portale - {nome} app", f"Portale - {nome}"
+        self.app = f"Portale - {nome} app"
 
-    def stato(self, nuovo=None):
-        f = DATI / f"{self.fonte}.json"
+    def permesso(self, chiave):
+        """Dove Windows conserva il permesso di una persona. Il primo collegamento non ha numero."""
+        n = chiave.partition("-")[2]
+        return f"Portale - {self.nome}" + (f" ({n})" if n else "")
+
+    def stato(self, chiave, nuovo=None):
+        f = DATI / f"{chiave}.json"
         if nuovo is not None:
             f.parent.mkdir(exist_ok=True)
             (t := f.with_suffix(".tmp")).write_text(json.dumps(nuovo, ensure_ascii=False), "utf-8")
@@ -66,86 +80,130 @@ class Collegamento:
     def solo(self):
         return autorizza.uno_alla_volta(DATI / f".{self.fonte}")
 
-    def giro(self, chiama, subito=False, adesso=None):
+    def collegati(self, chiama):
+        """{chiave: che cosa vuole il portale} per le persone di questa fonte."""
+        return {k: x for k, x in chiama("/api/pc/salute")["fonti"].items() if k.partition("-")[0] == self.fonte}
+
+    def giro(self, chiama, chiave, voluto, subito=False, adesso=None):
         """La frase da dire, oppure None se non è il momento."""
-        voluto, s, adesso = chiama("/api/pc/salute")["fonti"].get(self.fonte, {}), self.stato(), int(adesso or time.time())
+        s, adesso = self.stato(chiave), int(adesso or time.time())
         if not voluto.get("acceso"):
             return None
         # Con il permesso scaduto si prova una volta al giorno: può essere stato un guasto loro.
         if not (subito or voluto["chiesto"]) and adesso - s.get("provato", 0) < (GIORNO if s.get("fermo") else voluto["ogni"] * 3600 - 120):
             return None
         s |= {"provato": adesso, "fermo": False}
-        self.stato(s)
+        self.stato(chiave, s)
         # Una volta alla settimana si rilegge tutto: così spariscono anche le misure cancellate o assegnate a un altro.
         tutto = not voluto["letto"] or s.get("gruppi") != voluto["gruppi"] or adesso - s.get("tutto", 0) >= SETTIMANA
+        manca = None
         try:
-            misure, ricorda = self.leggi(voluto["gruppi"], s, tutto, adesso)
+            misure, ricorda = self.leggi(self.permesso(chiave), voluto["gruppi"], s, tutto, adesso)
+        except Manca as e:
+            misure, ricorda, manca = e.misure, e.ricorda, e
         except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
             raise Guasto(f"{self.nome} ha risposto in un modo che non riconosco") from None
         except Fermo as e:
-            self.stato(s | {"fermo": True})
+            self.stato(chiave, s | {"fermo": True})
             raise Fermo(f"{e}: sul PC apri «Collega {self.nome}»") from None
-        chiama(f"/api/pc/salute/{self.fonte}/misure", {"misure": misure, "tutto": tutto})
-        self.stato(s | ricorda | {"gruppi": voluto["gruppi"]} | ({"tutto": adesso} if tutto else {}))
+        chiama(f"/api/pc/salute/{chiave}/misure", {"misure": misure, "tutto": tutto})
+        self.stato(chiave, s | ricorda | {"gruppi": voluto["gruppi"]} | ({"tutto": adesso} if tutto else {}))
+        if manca:
+            raise Fermo(f"{manca}: sul PC apri «Collega {self.nome}»")
         return "Lettura riuscita" if misure else "Lettura riuscita, nessuna misura nuova"
 
-    def prova(self, subito=False):
+    def prova(self, subito=False, solo=None):
         chiama = comune.portale()
-        di = lambda **k: chiama(f"/api/pc/salute/{self.fonte}/giro", k)
         with self.solo() as libero:
             if not libero:
                 return
-            try:
-                if detto := self.giro(chiama, subito):
-                    print(detto)
-                    di(esito=detto)
-            except (Fermo, Guasto) as e:
-                print(e)
-                di(errore=str(e), rinnova=isinstance(e, Fermo))
-            except Exception as e:  # mai il testo dell'errore: potrebbe contenere indirizzi o dati
-                print(f"La lettura di {self.nome} si è interrotta ({type(e).__name__}).")
-                di(errore=f"La lettura si è interrotta ({type(e).__name__})")
+            for chiave, voluto in self.collegati(chiama).items():
+                if "persona" in voluto and not voluto["persona"]:
+                    self.dimentica(chiave)  # nel portale è stato scollegato, o non c'è mai stato
+                elif solo in (None, chiave):
+                    self._una(chiama, chiave, voluto, subito)
+            self._tolti(chiama)
+
+    def _tolti(self, chiama):
+        """Chi è stato scollegato nel portale non deve lasciare un permesso su questo PC."""
+        restano = self.collegati(chiama)
+        for f in DATI.glob(f"{self.fonte}*.json"):
+            if f.stem.partition("-")[0] == self.fonte and f.stem not in restano:
+                self.dimentica(f.stem)
+
+    def dimentica(self, chiave):
+        segreti_windows.togli(self.permesso(chiave))
+        (DATI / f"{chiave}.json").unlink(missing_ok=True)
+
+    def _una(self, chiama, chiave, voluto, subito):
+        di = lambda **k: chiama(f"/api/pc/salute/{chiave}/giro", k | {"scade": self.stato(chiave).get("scade")})
+        try:
+            if detto := self.giro(chiama, chiave, voluto, subito):
+                print(detto)
+                di(esito=detto)
+        except (Fermo, Guasto) as e:
+            print(e)
+            di(errore=str(e), rinnova=isinstance(e, Fermo))
+        except Exception as e:  # mai il testo dell'errore: potrebbe contenere indirizzi o dati
+            print(f"La lettura di {self.nome} si è interrotta ({type(e).__name__}).")
+            di(errore=f"La lettura si è interrotta ({type(e).__name__})")
 
     def collega(self, spiega, passi, accesso, parametri, ritorno, scambia, avverti):
-        """Chiede i codici dell'app dell'utente, apre la pagina del produttore e fa la prima lettura."""
+        """Chiede i codici dell'app dell'utente, apre la pagina del produttore e fa la prima lettura. Un'altra persona si aggiunge rifacendo solo l'autorizzazione.
+        `scambia(app, codice)` dà (chi è per il produttore, permesso, fra quanti secondi il permesso scade oppure None)."""
         print(spiega + "\nI codici restano in Gestione credenziali di Windows, solo per il tuo utente.\n")
         try:
-            persone = comune.portale()("/api/pc/salute")["persone"]
+            chiama = comune.portale()
+            persone, sue = chiama("/api/pc/salute")["persone"], self.collegati(chiama)
+            gia = {x.get("persona"): k for k, x in sue.items()}
         except (OSError, ValueError, KeyError):
             sys.exit("Il portale non risponde. Accendilo e riapri questa finestra.")
         if not persone:
             sys.exit("Prima aggiungi una persona nel portale, in Impostazioni.")
-        app = segreti_windows.leggi(self.app)
-        if not app or input("I codici della tua app ci sono già. Premi Invio per usarli, oppure scrivi N per cambiarli: ").strip().lower() == "n":
+        app, persona = segreti_windows.leggi(self.app), next((p for p, k in gia.items() if p in persone and sue[k].get("rinnova")), None)
+        if app and persona and input(f"L'autorizzazione di {persona} va rinnovata. Premi Invio per farlo adesso, oppure scrivi N per altro: ").strip():
+            persona = None
+        if app and persona:
+            pass  # i codici ci sono e la persona si sa: resta solo il browser
+        elif not app or input("I codici della tua app ci sono già. Premi Invio per usarli, oppure scrivi N per cambiarli: ").strip().lower() == "n":
             print(passi + "\nIn questa finestra si incolla con il tasto destro.\n")
             app = input("Client ID, poi Invio: ").strip(), getpass.getpass("Secret (non si vede), poi Invio: ").strip()
             if not all(app):
                 sys.exit("Niente di collegato. Riapri quando vuoi.")
-        persona = autorizza.scegli_persona(persone)
+        persona = app and persona or autorizza.scegli_persona(persone, {p: "già collegata, si autorizza di nuovo" for p in persone if p in gia})
         print(f"\nSi apre la pagina di {self.nome}. {avverti.format(persona=persona)}")
         try:
             with self.solo() as libero:
                 if not libero:
                     sys.exit("Una lettura è in corso: riprova tra un minuto.")
-                scambia(app, autorizza.codice(accesso, parametri | {"client_id": app[0]}, ritorno))
+                chi, permesso, dura = scambia(app, autorizza.codice(accesso, parametri | {"client_id": app[0]}, ritorno))
                 segreti_windows.conserva(self.app, *app)
-                self.stato({})
+                di_chi = {k: segreti_windows.leggi(self.permesso(k)) for k in gia.values()}
+                for p, k in gia.items():
+                    if p and p != persona and di_chi[k] and di_chi[k][0] == chi:
+                        segreti_windows.conserva(self.permesso(k), chi, permesso)  # il permesso appena dato è il suo, e il più nuovo
+                        sys.exit(f"\nHai autorizzato il profilo di {p}, che è già collegato: non ho aggiunto {persona} e per {p} non cambia niente.\nRiapri questa finestra e scegli l'altro profilo, oppure entra con l'altro account.")
+                prima = di_chi.get(gia.get(persona))
+                if prima and prima[0] not in (chi, self.fonte) and input(f"\nPrima per {persona} era collegato un altro profilo. Se cambi, le misure di prima si sostituiscono. Scrivi SI per cambiare: ").strip().lower() not in ("si", "sì"):
+                    sys.exit("Non ho cambiato niente.")
+                chiave = chiama(f"/api/pc/salute/{self.fonte}/collegato", {"persona": persona}).get("chiave", self.fonte)
+                segreti_windows.conserva(self.permesso(chiave), chi, permesso)
+                self.stato(chiave, {"scade": int(time.time()) + dura} if dura else {})
         except Fermo:
             sys.exit(f"\n{self.nome} non ha accettato i codici. Controlla Client ID, Secret e l'indirizzo {ritorno}, poi riapri questa finestra.")
         except (autorizza.Negata, Guasto) as e:
             sys.exit(f"\n{e}. Riapri questa finestra per riprovare.")
-        comune.portale()(f"/api/pc/salute/{self.fonte}/collegato", {"persona": persona})
         print("\nCollegato. Prima lettura in corso, può durare qualche minuto...")
-        self.prova(True)
-        print("Puoi chiudere questa finestra. Le misure sono in Salute, «Peso, sonno e attività», e si aggiornano da sole.")
+        self.prova(True, chiave)
+        print("Puoi chiudere questa finestra. Le misure sono in Salute, nella pagina di quella persona, e si aggiornano da sole.\nPer aggiungere un'altra persona riapri lo stesso programma.")
 
     def scollega(self):
         with self.solo() as libero:
             if not libero:
                 sys.exit("Una lettura è in corso: riprova tra un minuto.")
-            segreti_windows.togli(self.permesso)
+            for f in [*DATI.glob(f"{self.fonte}*.json"), DATI / f"{self.fonte}.json"]:
+                self.dimentica(f.stem)
             segreti_windows.togli(self.app)
-            (DATI / f"{self.fonte}.json").unlink(missing_ok=True)
         print(f"Tolto da questo PC. Puoi togliere il permesso anche nel tuo account {self.nome}.")
 
     def main(self, collega):

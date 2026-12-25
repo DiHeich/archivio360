@@ -183,7 +183,7 @@ def crea(sessione=None, chiave_pc=None, paperless=None, sottofondo=True, percors
     def aspetto():
         c = db.apri(percorso_db)
         try:
-            return {"archivio": impostazioni.leggi(c, "nome_archivio"), "tema": impostazioni.leggi(c, "tema")}
+            return {"archivio": impostazioni.leggi(c, "nome_archivio"), "tema": impostazioni.leggi(c, "tema"), "senza_casa": not impostazioni.acceso(c, "casa_menu")}
         finally:
             c.close()
 
@@ -777,7 +777,7 @@ def crea(sessione=None, chiave_pc=None, paperless=None, sottofondo=True, percors
 
     @app.post("/salute/corpo/fonte", dependencies=modulo)
     def fonte_corpo(request: Request, c: C, gruppo: Annotated[str, Form()] = "", fonte: Annotated[str, Form()] = "", persona: Annotated[str, Form()] = ""):
-        corpo.scegli_fonte(c, gruppo, fonte)
+        corpo.scegli_fonte(c, next((f["nome"] for f in famiglia.elenco(c) if f["breve"] == persona), persona), gruppo, fonte)
         return torna(request, "/salute?" + urlencode({"persona": persona, "sezione": "corpo"}), "Fonte cambiata.")
 
     @app.get("/salute/misure/{id_}", response_class=HTMLResponse, dependencies=pagina_)
@@ -834,13 +834,18 @@ def crea(sessione=None, chiave_pc=None, paperless=None, sottofondo=True, percors
         return pagina(request, "persone", gruppi=gruppi, anno=oggi.year)
 
     # ---------- impostazioni ----------
+    def collegamenti_della_casa(c):
+        parti = json.loads(db.leggi_impostazione(c, "casa_parti", "{}"))
+        nomi = casa.nomi_contatori(parti["io"], parti.get("altro", "")) if parti.get("io") else {"auto_mio": "La mia auto", "auto_altro": "L'auto dell'altro appartamento"}
+        return {"giri": casa.giri(c), "ogni_casa": casa.OGNI, "quando": casa.QUANDO, "cosa": casa.COSA, "auto": {k: nomi[k] for k in casa.AUTO}}
+
     @app.get("/impostazioni", response_class=HTMLResponse, dependencies=pagina_)
     def pagina_impostazioni(request: Request, c: C, conferma: str = "", valore: str = ""):
         chiedi = impostazioni.da_confermare(c, conferma, valore) if conferma in impostazioni.VOCI and valore in (impostazioni.VOCI[conferma].scelte or ()) else None
         chi = {g: [x | {"documenti": (n := famiglia.quanti(c, g, x["nome"]))[0], "altro": n[1]} for x in elenco] for g, elenco in (("persone", famiglia.famiglia(c)), ("esterni", famiglia.esterni(c)), ("animali", famiglia.animali(c)))}
         return pagina(request, "impostazioni", corpo=corpo.collegamenti(c), ogni=corpo.OGNI, di_casa=famiglia.elenco(c), aree=impostazioni.AREE, scelto=lambda k: impostazioni.scelto(c, k), conferma=conferma if chiedi else "", valore=valore, comporta=chiedi, chi=chi,
                       attesa_lettore=bool(db.leggi_impostazione(c, "lettore_scelto")), giro=db.leggi_impostazione(c, "ultimo_giro"), copia=stato_copia(c), pc=json.loads(db.leggi_impostazione(c, "stato_pc", "{}")),
-                      regole=[imposte.regole(c, a) for a in sorted(imposte.anni_con_regole(c), reverse=True)], indirizzi=[("Portale", config.PUBBLICO), ("Paperless", config.PAPERLESS_PUBBLICO), ("Chiavi di accesso", config.OIDC)])
+                      regole=[imposte.regole(c, a) for a in sorted(imposte.anni_con_regole(c), reverse=True)], indirizzi=[("Portale", config.PUBBLICO), ("Paperless", config.PAPERLESS_PUBBLICO), ("Chiavi di accesso", config.OIDC)], **collegamenti_della_casa(c))
 
     @app.post("/impostazioni/persone", dependencies=modulo)
     def salva_persona(request: Request, c: C, nome: Annotated[str, Form()] = "", prima: Annotated[str, Form()] = "", breve: Annotated[str, Form()] = "", figlio: Annotated[bool, Form()] = False, nascita: Annotated[str, Form(max_length=10)] = "", sesso: Annotated[str, Form(max_length=1)] = ""):
@@ -866,11 +871,25 @@ def crea(sessione=None, chiave_pc=None, paperless=None, sottofondo=True, percors
             corpo.chiedi(c, fonte)
             detto = "Richiesta partita: il PC legge tra un minuto."
         elif azione == "cancella":
-            detto = f"{corpo.togli(c, fonte)} misure cancellate e collegamento spento."
+            detto = f"{corpo.togli(c, fonte)} misure cancellate, collegamento tolto."
         else:
             corpo.regola(c, fonte, acceso, persona, gruppi, ogni)
             detto = "Salvato."
         return torna(request, "/impostazioni#salute", detto)
+
+    @app.post("/impostazioni/casa/{fonte}", dependencies=modulo)
+    def regola_casa(request: Request, c: C, fonte: str, azione: Annotated[str, Form()] = "salva", acceso: Annotated[bool, Form()] = False, ogni: Annotated[int, Form()] = 0, cosa: Annotated[list[str], Form()] = [], contatore: Annotated[str, Form()] = ""):
+        if azione == "aggiorna":
+            casa.chiedi_giro(c, fonte)
+            detto = "Richiesta partita: il PC legge tra un minuto."
+        elif azione == "scollega":
+            casa.chiedi_scollega(c, fonte)
+            detto = "Richiesta partita: il PC toglie la credenziale tra un minuto e controlla che non ci sia più."
+        else:
+            prima = casa.giri(c)["wallbox"]["contatore"]
+            casa.regola_giro(c, fonte, acceso, ogni, cosa, contatore)
+            detto = "Salvato. Le ricariche già lette sono passate all'altra auto: controlla i mesi scelti in Spese della casa, Dati." if casa.giri(c)["wallbox"]["contatore"] != prima else "Salvato."
+        return torna(request, "/impostazioni#collegamenti-casa", detto)
 
     @app.post("/impostazioni/{genere}/{azione}", dependencies=modulo)
     def archivia_nome(request: Request, c: C, genere: str, azione: str, nome: Annotated[str, Form()] = ""):
@@ -1171,7 +1190,7 @@ def crea(sessione=None, chiave_pc=None, paperless=None, sottofondo=True, percors
             casa.scegli_fonti(c, scelte)
         finally:
             c.close()
-        return torna(request, "/casa/dati#fonti", "Contatori salvati. I consumi arrivano entro un'ora.")
+        return torna(request, "/casa/dati#fonti", "Contatori salvati. I consumi arrivano con la prossima lettura.")
 
     # ---------- l'accesso dell'altro appartamento ----------
     @app.get("/casa/accesso", response_class=HTMLResponse, dependencies=pagina_)
@@ -1234,7 +1253,21 @@ def crea(sessione=None, chiave_pc=None, paperless=None, sottofondo=True, percors
 
     @app.post("/api/pc/casa/giro", dependencies=pc)
     def giro_casa(c: C, dati: dict):
-        casa.esito_giro(c, str(dati.get("fonte", "")), dati.get("esito", ""), dati.get("errore", ""))
+        casa.esito_giro(c, str(dati.get("fonte", "")), dati.get("esito", ""), dati.get("errore", ""), dati.get("rinnova", False))
+        return {}
+
+    @app.post("/api/pc/casa/collegamenti", dependencies=pc)
+    def collegamenti_casa(c: C):
+        return {"fonti": casa.per_il_pc(c)}
+
+    @app.post("/api/pc/casa/collegato", dependencies=pc)
+    def collegato_casa(c: C, dati: dict):
+        casa.collegato(c, str(dati.get("fonte", "")), bool(dati.get("chiedi")))
+        return {}
+
+    @app.post("/api/pc/casa/scollegato", dependencies=pc)
+    def scollegato_casa(c: C, dati: dict):
+        casa.scollegato(c, str(dati.get("fonte", "")), str(dati.get("errore") or ""))
         return {}
 
     @app.post("/api/pc/casa/da_fare", dependencies=pc)
@@ -1243,7 +1276,7 @@ def crea(sessione=None, chiave_pc=None, paperless=None, sottofondo=True, percors
 
     @app.post("/api/pc/casa/errore", dependencies=pc)
     def errore_casa(c: C, dati: dict):
-        casa.segna_errore(c, dati.get("errore", ""))
+        casa.segna_errore(c, dati.get("errore", ""), dati.get("rinnova", False))
         return {}
 
     @app.post("/api/pc/casa/file", dependencies=pc)
@@ -1256,8 +1289,7 @@ def crea(sessione=None, chiave_pc=None, paperless=None, sottofondo=True, percors
 
     @app.post("/api/pc/salute/{fonte}/collegato", dependencies=pc)
     def corpo_collegato(c: C, fonte: str, dati: dict):
-        corpo.collegato(c, fonte, str(dati.get("persona", "")))
-        return {}
+        return {"chiave": corpo.collegato(c, fonte, str(dati.get("persona", "")))}
 
     @app.post("/api/pc/salute/{fonte}/misure", dependencies=pc)
     def corpo_misure(c: C, fonte: str, dati: dict):
@@ -1265,7 +1297,7 @@ def crea(sessione=None, chiave_pc=None, paperless=None, sottofondo=True, percors
 
     @app.post("/api/pc/salute/{fonte}/giro", dependencies=pc)
     def corpo_giro(c: C, fonte: str, dati: dict):
-        corpo.esito_giro(c, fonte, dati.get("esito", ""), dati.get("errore", ""), dati.get("rinnova", False))
+        corpo.esito_giro(c, fonte, dati.get("esito", ""), dati.get("errore", ""), dati.get("rinnova", False), dati.get("scade"))
         return {}
 
     @app.get("/api/pc/stato", dependencies=pc)

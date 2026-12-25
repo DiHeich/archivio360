@@ -66,13 +66,24 @@ def chieste():
         return []
 
 
+CASA = {"myses": "myses.py", "wallbox": "wallbox.py", "home_assistant": "energia.py", "shelly": "shelly.py"}  # anche qui ogni programma decide da sé se è il momento
+
+
+def da_scollegare():
+    """I programmi che devono togliere la loro credenziale: nel portale è stato premuto «Scollega». Resta chiesto finché il programma non dice com'è andata."""
+    try:
+        return [CASA[k] for k, x in comune.portale()("/api/pc/casa/collegamenti", {})["fonti"].items() if x["scollega"] and k in CASA]
+    except (OSError, ValueError, KeyError):
+        return []
+
+
 CORPO = {"withings": "withings.py", "google": "google_salute.py"}  # bilance, sensori e orologi: ogni programma decide da sé se è il momento
 
 
 def corpo_chiesto():
     """I programmi da lanciare subito: nel portale è stato premuto «Aggiorna ora» o è cambiata una scelta."""
     try:
-        return [CORPO[k] for k, x in comune.portale()("/api/pc/salute")["fonti"].items() if x["acceso"] and x["chiesto"] and k in CORPO]
+        return sorted({CORPO[b] for k, x in comune.portale()("/api/pc/salute")["fonti"].items() if x["acceso"] and x["chiesto"] and (b := k.partition("-")[0]) in CORPO})
     except (OSError, ValueError, KeyError):
         return []
 
@@ -86,21 +97,19 @@ def shelly(*argomenti, _corso=[None]):
 
 
 def in_sottofondo(fine, una_volta=False):
-    copiato, letti, contati, s = 0.0, 0.0, 0.0, {"copie_ore": 1, "giro_minuti": 5}
+    copiato, s = 0.0, {"copie_ore": 1, "giro_minuti": 5}
     while True:
         inizio, s = time.monotonic(), scelte(s)
         lancia("sincronizza.py", minuti=240)
         lancia("esami.py")
         lancia("fissi.py")
         lancia("avvisi.py", minuti=5)
-        if (PORTALE / "segreti" / "home_assistant").is_file() and (not letti or time.monotonic() - letti > 3600):  # una lettura all'ora basta e non affatica Home Assistant
+        if (PORTALE / "segreti" / "home_assistant").is_file():
             lancia("energia.py", minuti=5)
-            letti = time.monotonic()
-        if (PORTALE / "dati" / "shelly.json").is_file() and (not contati or time.monotonic() - contati > 3600):
+        if (PORTALE / "dati" / "shelly.json").is_file():
             shelly()
-            contati = time.monotonic()
-        lancia("myses.py", minuti=20)  # decide da sé se è passata una settimana
-        lancia("wallbox.py", minuti=20)  # e questo se sono passate dodici ore
+        lancia("myses.py", minuti=20)
+        lancia("wallbox.py", minuti=20)
         for programma in CORPO.values():
             lancia(programma, minuti=20)
         if s["copie_ore"] and (not copiato or time.monotonic() - copiato > s["copie_ore"] * 3600):
@@ -112,10 +121,12 @@ def in_sottofondo(fine, una_volta=False):
             if fine.wait(60):
                 return
             s = scelte(s)
+            for programma in da_scollegare():
+                lancia(programma, "scollega", minuti=5)
             for fonte in chieste():
-                shelly("ora") if fonte == "shelly" else lancia({"myses": "myses.py", "wallbox": "wallbox.py"}.get(fonte, "energia.py"), "ora", minuti=20)
+                shelly("ora") if fonte == "shelly" else lancia(CASA.get(fonte, "energia.py"), "ora", minuti=20)
             for programma in corpo_chiesto():
-                lancia(programma, "ora", minuti=20)
+                lancia(programma, minuti=20)
             if time.monotonic() - inizio >= s["giro_minuti"] * 60:
                 break
 

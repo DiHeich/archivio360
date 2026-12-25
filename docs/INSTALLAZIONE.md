@@ -102,9 +102,9 @@ Chi ha contatori Shelly Pro 3EM può ricevere i consumi in due modi, da soli o i
 - **Dal cloud Shelly**: apri `portale/Collega Shelly cloud.cmd` e scrivi l'indirizzo del server e la chiave, che si prendono nell'app Shelly, in Impostazioni utente.
 - **Dalla rete di casa**: apri `portale/Collega Shelly.cmd`. Cerca i contatori e chiede la loro password. Se c'è anche il cloud, questa lettura copre solo i periodi che al cloud mancano.
 
-Chiave e password restano in Gestione credenziali di Windows, e il programma legge soltanto. Poi scegli nel portale, in Spese della casa, Dati, quale contatore è quale. Le letture si aggiornano ogni ora.
+Chiave e password restano in Gestione credenziali di Windows, e il programma legge soltanto. Poi scegli nel portale, in Spese della casa, Dati, quale contatore è quale. Di solito le letture si aggiornano ogni ora.
 
-Chi ricarica un'auto con una colonnina Wallbox può leggere le ricariche dal cloud Wallbox, due volte al giorno e in sola lettura. Apri `portale/Collega Wallbox.cmd` e scrivi e-mail e password del tuo utente Wallbox: restano in Gestione credenziali di Windows. In Spese della casa, Dati, trovi il confronto mese per mese e scegli in quali mesi usare quelle ricariche. Finché non scegli, i conti non cambiano. Wallbox non documenta gli indirizzi usati, quindi il collegamento potrebbe smettere di funzionare.
+Chi ricarica un'auto con una colonnina Wallbox può leggere le ricariche dal cloud Wallbox, di solito due volte al giorno e in sola lettura. Apri `portale/Collega Wallbox.cmd` e scrivi e-mail e password del tuo utente Wallbox: restano in Gestione credenziali di Windows. In Spese della casa, Dati, trovi il confronto mese per mese e scegli in quali mesi usare quelle ricariche. Finché non scegli, i conti non cambiano. Wallbox non documenta gli indirizzi usati, quindi il collegamento potrebbe smettere di funzionare.
 
 Chi ha una bilancia, un sensore del sonno, un termometro o un misuratore di pressione Withings può vedere le misure nella pagina **Salute**. Il collegamento è facoltativo, legge soltanto e usa il tuo account:
 
@@ -114,15 +114,19 @@ Chi ha una bilancia, un sensore del sonno, un termometro o un misuratore di pres
 Chi ha un Fitbit o un orologio Google può leggere sonno, passi, distanza e battito dalla Google Health API, con un proprio progetto Google Cloud:
 
 1. [Crea un progetto](https://console.cloud.google.com/projectcreate) con l'account Google dell'orologio e attiva la [Google Health API](https://console.cloud.google.com/apis/library/health.googleapis.com).
-2. In [Google Auth Platform](https://console.cloud.google.com/auth/overview) configura l'app come «External». In «Audience» premi «Publish app»: finché l'app è in prova, l'autorizzazione scade dopo sette giorni.
+2. In [Google Auth Platform](https://console.cloud.google.com/auth/overview) configura l'app come «External». In «Audience» premi «Publish app». Se il pulsante resta spento, l'app può restare in prova: aggiungi in «Test users» l'account di ogni persona. In prova l'autorizzazione dura sette giorni. Il portale avvisa un giorno prima, e per rinnovarla basta riaprire il programma del punto 4 e premere Invio.
 3. In «Clients» crea un client «Web application» con «Authorized redirect URI» `http://localhost:8990/google`.
 4. Apri `portale/Collega Google Health.cmd` e incolla Client ID e Client secret. Google avvisa che l'app non è verificata: è il tuo progetto, quindi prosegui e spunta tutte le caselle.
 
-In **Impostazioni**, **Salute**, scegli che cosa leggere e ogni quanto. Da lì puoi anche spegnere un collegamento o cancellare le sue misure dal portale. Se due collegamenti misurano la stessa cosa, le misure non si sommano: scegli quale vale.
+Per aggiungere un'altra persona riapri lo stesso programma, usa i codici già salvati e autorizza il suo profilo. Ognuno vede le misure nella propria pagina.
+
+In **Impostazioni**, **Salute**, scegli per ogni persona che cosa leggere e ogni quanto. Da lì puoi anche mettere in pausa un collegamento o scollegarlo: in quel caso spariscono dal portale anche le sue misure. Se due collegamenti misurano la stessa cosa, le misure non si sommano: scegli quale vale.
 
 Le misure sono stime degli apparecchi, non esami medici, e non arrivano agli agenti né alle esportazioni. Per togliere codici e permesso dal PC, nella cartella `portale` esegui `.venv\Scripts\python pc\withings.py scollega` oppure `.venv\Scripts\python pc\google_salute.py scollega`.
 
-Chi ha un conto mySES può ricevere da lì le fatture nuove e i consumi di tutto lo stabile, una volta alla settimana. Apri `portale/Collega mySES.cmd` e scrivi e-mail e password: restano in Gestione credenziali di Windows. Serve Google Chrome. Al primo giro il programma scarica [agent-browser](https://www.npmjs.com/package/agent-browser), in una versione fissa di cui controlla l'impronta. Se l'accesso viene rifiutato si ferma e non riprova da solo. Per togliere tutto, nella cartella `portale` esegui `.venv\Scripts\python pc\myses.py scollega`.
+Chi ha un conto mySES può ricevere da lì le fatture nuove e i consumi di tutto lo stabile, di solito una volta alla settimana. Apri `portale/Collega mySES.cmd` e scrivi e-mail e password: restano in Gestione credenziali di Windows. Serve Google Chrome. Al primo giro il programma scarica [agent-browser](https://www.npmjs.com/package/agent-browser), in una versione fissa di cui controlla l'impronta. Se l'accesso viene rifiutato si ferma e non riprova da solo. Per togliere tutto, nella cartella `portale` esegui `.venv\Scripts\python pc\myses.py scollega`.
+
+I collegamenti della casa sono tutti facoltativi. In **Impostazioni**, **Casa**, li metti in pausa, scegli ogni quanto leggere o li scolleghi. «Scollega» toglie la credenziale dal PC e lascia nel portale i dati già letti. Se non dividi spese con nessuno, da lì puoi anche togliere «Spese della casa» dal menu.
 
 Chi abita nell'altro appartamento può vedere le spese in comune in un sito separato, che parte spento:
 

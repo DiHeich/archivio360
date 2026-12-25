@@ -1,6 +1,6 @@
 """Porta nel portale le ricariche dell'auto registrate nel cloud Wallbox. Legge soltanto: non avvia, non ferma e non cambia niente.
 
-Uso:  python wallbox.py             un giro, se sono passate dodici ore
+Uso:  python wallbox.py             un giro, se è il momento scelto nelle impostazioni
       python wallbox.py ora         subito, chiesto da «Aggiorna ora»
       python wallbox.py collega     chiede e-mail e password e le mette in Gestione credenziali di Windows
       python wallbox.py scollega    le toglie
@@ -17,6 +17,7 @@ from pathlib import Path
 
 import httpx
 
+import casa_comune
 import comune
 import segreti_windows
 
@@ -152,7 +153,7 @@ def mesi(viste):
     return {k: round(v, 3) for k, v in sorted(esito.items())}
 
 
-def giro(chiama, subito=False, adesso=None):
+def giro(chiama, subito=False, adesso=None, ogni=OGNI):
     """La frase da dire, oppure None se non è ancora il momento."""
     s, adesso, chi = stato(), int(adesso or time.time()), segreti_windows.leggi(CREDENZIALE)
     if not chi or not s.get("colonnina"):
@@ -163,7 +164,7 @@ def giro(chiama, subito=False, adesso=None):
         if subito:
             raise Fermo(s["fermo"])
         return None
-    if not subito and adesso - s.get("provato", 0) < OGNI:
+    if not subito and adesso - s.get("provato", 0) < ogni - 120:
         return None
     s["provato"] = adesso
     stato(s)
@@ -180,13 +181,21 @@ def giro(chiama, subito=False, adesso=None):
 
 
 def prova(subito=False):
+    if not subito and not (segreti_windows.leggi(CREDENZIALE) and stato().get("colonnina")):
+        return
     chiama = comune.portale()
     try:
-        if detto := giro(chiama, subito):
+        x = casa_comune.scelte(chiama, "wallbox")
+    except (OSError, ValueError, KeyError) as e:
+        return print("Il portale non risponde:", type(e).__name__)
+    if not x["acceso"]:
+        return
+    try:
+        if detto := giro(chiama, subito, ogni=x["ogni"] * 3600):
             print(detto)
     except (Fermo, Guasto) as e:
         print(e)
-        chiama("/api/pc/casa/giro", {"fonte": "wallbox", "errore": str(e)})
+        chiama("/api/pc/casa/giro", {"fonte": "wallbox", "errore": str(e), "rinnova": isinstance(e, Fermo)})
     except Exception as e:  # mai il testo dell'errore: potrebbe contenere indirizzi o dati
         print(f"Il giro sulla Wallbox si è interrotto ({type(e).__name__}).")
         chiama("/api/pc/casa/giro", {"fonte": "wallbox", "errore": f"Il giro sulla Wallbox si è interrotto ({type(e).__name__})."})
@@ -221,16 +230,14 @@ La password resta in Gestione credenziali di Windows, solo per il tuo utente.
     stato({"colonnina": scelta} | ({k: prima[k] for k in ("ricariche", "chiusi") if k in prima} if prima.get("colonnina", {}).get("id") == scelta["id"] else {}))
     print(f"\nCollegata: {scelta['nome']}.")
     try:
-        comune.portale()("/api/pc/casa/chiedi", {"fonte": "wallbox"})
+        casa_comune.collegato("wallbox", True)
         print("Puoi chiudere questa finestra: tra qualche minuto il confronto compare in Spese della casa, Dati.")
     except (OSError, ValueError):
         print("Puoi chiudere questa finestra: il portale la legge da solo.")
 
 
 def scollega():
-    segreti_windows.togli(CREDENZIALE)
-    (DATI / "wallbox.json").unlink(missing_ok=True)
-    print("Tolta.")
+    casa_comune.togli("wallbox", "Wallbox", [CREDENZIALE], [DATI / "wallbox.json"])
 
 
 if __name__ == "__main__":

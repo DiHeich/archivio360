@@ -42,7 +42,8 @@ AREE = {
         Voce("movimenti_spese", "Contare i movimenti di carte e conti", "Un acquisto senza fattura né scontrino conta dal movimento. Se c'è il documento, conta quello. Spento, contano solo i documenti.", ACCESO, SI)],
     "Casa": [
         Voce("casa_quota", "Proprietà dell'altro appartamento, in per cento", "L'energia solare venduta si divide così. Il resto è tuo.", None, "50", percento=True),
-        Voce("casa_solare", "Chi compra la tua energia solare", "Il nome come compare nei movimenti del conto. Da lì il portale legge quanto ti paga.", None, "")],
+        Voce("casa_solare", "Chi compra la tua energia solare", "Il nome come compare nei movimenti del conto. Da lì il portale legge quanto ti paga.", None, ""),
+        Voce("casa_menu", "«Spese della casa» nel menu", "Per chi divide le spese con un altro appartamento. Spenta, la sezione sparisce dal menu: dati, conti e collegamenti restano come sono.", ACCESO, SI)],
     "Lettura dei documenti": [
         Voce("lettore", "Chi legge le scansioni", "Claude usa il tuo abbonamento e riceve il testo dei documenti. Qwen4 lavora solo su questo PC.", {"claude": "Claude", "qwen": "Qwen4"}, "qwen", {"qwen": QWEN,
              "claude": "Il testo e le immagini dei documenti nuovi arrivano ad Anthropic, che gestisce Claude."}),

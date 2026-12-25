@@ -3,6 +3,7 @@
 Uso:  python energia.py              un giro
       python energia.py ora          lo stesso, chiesto da «Aggiorna ora»
       python energia.py collega      chiede indirizzo e token e li conserva cifrati per questo utente di Windows
+      python energia.py scollega     toglie il token
       python energia.py file CARTELLA_O_FILE...   manda al portale fogli e consumi già sul PC, senza toccarli
 """
 import ctypes
@@ -10,6 +11,7 @@ import getpass
 import json
 import socket
 import sys
+import time
 import urllib.error
 import urllib.request
 import webbrowser
@@ -20,10 +22,16 @@ from pathlib import Path
 
 from websockets.sync.client import connect
 
+import casa_comune
 import comune
 
 SEGRETO = Path(__file__).resolve().parents[1] / "segreti" / "home_assistant"
+STATO = SEGRETO.parents[1] / "dati" / "home_assistant.json"  # quando si è letto l'ultima volta, e se il token è stato rifiutato
 LETTURA = {"recorder/list_statistic_ids", "recorder/statistics_during_period"}  # gli unici comandi permessi
+
+
+class Fermo(PermissionError):
+    """Il token non va bene: serve l'utente."""
 
 
 class _Blob(ctypes.Structure):
@@ -34,7 +42,7 @@ def _dpapi(funzione, dati):
     """Cifratura di Windows legata all'utente: il file copiato altrove non si apre."""
     dentro, fuori = _Blob(len(dati), ctypes.create_string_buffer(dati, len(dati))), _Blob()
     if not getattr(ctypes.windll.crypt32, funzione)(ctypes.byref(dentro), None, None, None, None, 1, ctypes.byref(fuori)):
-        raise OSError("Windows non riesce a leggere il token: ricollega Home Assistant")
+        raise Fermo("Windows non riesce a leggere il token: sul PC apri «Collega Home Assistant»")
     try:
         return ctypes.string_at(fuori.p, fuori.n)
     finally:
@@ -59,7 +67,7 @@ class Casa:
         self.ws.send(json.dumps({"type": "auth", "access_token": token}))
         if self._ricevi().get("type") != "auth_ok":
             self.ws.close()
-            raise PermissionError("Home Assistant non accetta il token: creane uno nuovo e ricollegalo")
+            raise Fermo("Home Assistant non accetta il token: creane uno nuovo e sul PC apri «Collega Home Assistant»")
 
     def _ricevi(self):
         return json.loads(self.ws.recv(timeout=60))
@@ -88,6 +96,17 @@ class Casa:
 
     def chiudi(self):
         self.ws.close()
+
+
+def stato(nuovo=None):
+    if nuovo is not None:
+        STATO.parent.mkdir(exist_ok=True)
+        STATO.write_text(json.dumps(nuovo), "utf-8")
+        return nuovo
+    try:
+        return json.loads(STATO.read_text("utf-8"))
+    except (OSError, ValueError):
+        return {}
 
 
 def giro(chiama, casa):
@@ -146,13 +165,20 @@ def collega():
     except Exception as e:
         sys.exit(f"Non riuscito: {e}")
     conserva(indirizzo, token)
+    stato({"provato": int(time.time())})
     print(f"\nFatto: trovati {quanti} contatori di energia. Il token è cifrato in {SEGRETO}.")
     try:
+        casa_comune.collegato("home_assistant")
         casa = Casa(indirizzo, token)
         print(giro(comune.portale(), casa))
         casa.chiudi()
     except (OSError, ValueError) as e:
         print(f"Il portale non risponde ancora ({e}): ci riprova da solo.")
+
+
+def scollega():
+    casa_comune.togli("home_assistant", "Home Assistant", file=[SEGRETO, STATO])
+    print("Cancella il token anche in Home Assistant, in fondo alla pagina Sicurezza del tuo profilo.")
 
 
 def manda(percorsi):
@@ -170,11 +196,25 @@ def manda(percorsi):
 def main():
     if sys.argv[1:2] == ["collega"]:
         return collega()
+    if sys.argv[1:2] == ["scollega"]:
+        return scollega()
     if sys.argv[1:2] == ["file"]:
         return manda(sys.argv[2:])
+    prova(sys.argv[1:2] == ["ora"])
+
+
+def prova(subito=False):
     chiama = comune.portale()
     if not SEGRETO.is_file():
-        return chiama("/api/pc/casa/errore", {"errore": "Home Assistant non è collegato: sul PC apri «Collega Home Assistant»"}) if sys.argv[1:2] == ["ora"] else None
+        return chiama("/api/pc/casa/errore", {"errore": "Home Assistant non è collegato: sul PC apri «Collega Home Assistant»"}) if subito else None
+    try:
+        s, adesso = stato(), int(time.time())
+        # Un token rifiutato si riprova una volta al giorno: ogni tentativo fa comparire un avviso in Home Assistant.
+        if not casa_comune.tocca(casa_comune.scelte(chiama, "home_assistant"), subito, s.get("provato", 0), adesso, 24 if s.get("fermo") else 0):
+            return
+        stato({"provato": adesso})
+    except (OSError, ValueError, KeyError) as e:
+        return print("Il portale non risponde:", type(e).__name__)
     try:
         s = apri()
         casa = Casa(s["indirizzo"], s["token"])
@@ -185,9 +225,11 @@ def main():
     except urllib.error.URLError as e:
         print("Il portale non risponde:", type(e).__name__)
     except Exception as e:  # il token non compare mai nei messaggi
-        testo = str(e) if isinstance(e, (PermissionError, RuntimeError)) else f"Home Assistant non si raggiunge ({type(e).__name__}). Riprovo tra un'ora."
+        testo = str(e) if isinstance(e, (Fermo, RuntimeError)) else f"Home Assistant non si raggiunge ({type(e).__name__}). Ci riprovo da solo."
         print(testo)
-        chiama("/api/pc/casa/errore", {"errore": testo})
+        if isinstance(e, Fermo):
+            stato({"provato": adesso, "fermo": True})
+        chiama("/api/pc/casa/errore", {"errore": testo, "rinnova": isinstance(e, Fermo)})
 
 
 if __name__ == "__main__":

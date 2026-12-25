@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% import "macro.html" as m with context %}{% import "casa_sezioni.html" as s %}
 {% block titolo %}{{ x.nome }}{% endblock %}
-{% block stile %}<link rel="stylesheet" href="/statici/pagine-soldi.css?11"><link rel="stylesheet" href="/statici/pagine-casa.css?5">{% endblock %}
+{% block stile %}<link rel="stylesheet" href="/statici/pagine-soldi.css?11"><link rel="stylesheet" href="/statici/pagine-casa.css?6">{% endblock %}
 {% block corpo %}
 <h1>{{ x.nome }}</h1>
 {% if not ritorno %}<p><a href="/casa/spese?anno={{ x.anno }}">Tutte le spese divise del {{ x.anno }}</a></p>{% endif %}

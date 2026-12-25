@@ -2,7 +2,7 @@
 import json
 from datetime import date, timedelta
 
-from . import acquisti, corpo, costi, db, fissi, impostazioni, movimenti, persone, salute
+from . import acquisti, casa, corpo, costi, db, fissi, impostazioni, movimenti, persone, salute
 from .archivio import Rifiutato
 
 DA_PAGARE = ("Fattura", "Richiamo")
@@ -153,7 +153,8 @@ def da_controllare(c):
             (q("fisso", "SELECT id FROM fisso WHERE stato='attivo' AND controllato=0 ORDER BY persona, tipo, id"), "spesa fissa da controllare", "spese fisse da controllare", "/fissi"),
             ([f"costo:{d['id']}" for d in costi.righe(c, persone.nostro(c)) if costi.conta(d) == "da_confermare"], "importo da confermare nelle spese", "importi da confermare nelle spese", "/costi#confermare"),
             ([f"movimento:{m['id']}" for m in acquisti.dubbi(c)], "movimento da abbinare", "movimenti da abbinare", "/controllare#movimenti"),
-            ([f"collegamento:{k}" for k in corpo.da_rinnovare(c)], "collegamento da autorizzare di nuovo", "collegamenti da autorizzare di nuovo", "/impostazioni#salute")]
+            ([f"collegamento:{k}" + (f":{s}" if (s := corpo.collegamenti(c)[k]["scade"]) else "") for k in corpo.da_rinnovare(c)], "collegamento da autorizzare di nuovo", "collegamenti da autorizzare di nuovo", "/impostazioni#salute"),
+            ([f"collegamento:{k}" for k in casa.da_rinnovare(c)], "collegamento della casa da autorizzare di nuovo", "collegamenti della casa da autorizzare di nuovo", "/impostazioni#collegamenti-casa")]
 
 
 def in_attesa(c, id_):

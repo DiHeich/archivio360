@@ -51,7 +51,7 @@ La fattura di Azienda Elettrica Prova è intestata a Mario Prova. Il PDF va nell
 | **Salute** | Leggere in cima alla pagina un quadro in breve scritto da Claude, con i documenti e le fonti di ogni frase. Seguire i valori di laboratorio in un solo grafico nel tempo, con filtri per anno, gruppo ed esame. Dove manca l'intervallo del laboratorio compare una soglia indicativa con la sua fonte pubblica: non è una diagnosi. Filtrare radiografie, TAC, risonanze ed ecografie, distinguendo le immagini dai referti e dalle semplici citazioni. Ritrovare farmaci, allergie, diagnosi e misure, ciascuno con il documento che lo riporta. Se vuoi, aggiungere peso, sonno, passi e battito dagli apparecchi Withings, da Fitbit e dagli orologi Google, in sola lettura e separati dagli esami medici. |
 | **Imposte** | Raccogliere i documenti per anno e voce, e vedere che cosa manca. Regole del Canton Ticino. |
 | **Chiedi a Qwen4** | Fare domande sui propri documenti. Risponde il modello sul PC, con il link alle fonti. |
-| **Impostazioni** | Gestire persone e animali, colori, avvisi, chi legge le scansioni, agenti e copie. Le scelte che riducono la protezione chiedono conferma. |
+| **Impostazioni** | Gestire persone e animali, colori, avvisi, chi legge le scansioni, collegamenti, agenti e copie. Le scelte che riducono la protezione chiedono conferma. |
 
 <details>
 <summary><b>Guarda le altre pagine</b></summary>

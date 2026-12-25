@@ -889,36 +889,123 @@ def ricevi_statistiche(c, dati):
     except (KeyError, TypeError):
         raise Rifiutato("L'elenco dei contatori non è valido") from None
     f = fonti(c) | {"elenco": elenco, "visto": db.iso(), "errore": ""}
-    db.scrivi_impostazione(c, "casa_fonti", json.dumps(f, ensure_ascii=False))
+    with db.insieme(c):
+        db.scrivi_impostazione(c, "casa_fonti", json.dumps(f, ensure_ascii=False))
+        _segna_giro(c, "home_assistant", rinnova=False, collegato=True)
     return {"scelte": f.get("scelte", {})}
 
 
-def segna_errore(c, testo):
-    db.scrivi_impostazione(c, "casa_fonti", json.dumps(fonti(c) | {"errore": str(testo)[:200]}, ensure_ascii=False))
+def segna_errore(c, testo, rinnova=False):
+    with db.insieme(c):
+        db.scrivi_impostazione(c, "casa_fonti", json.dumps(fonti(c) | {"errore": str(testo)[:200]}, ensure_ascii=False))
+        _segna_giro(c, "home_assistant", rinnova=bool(rinnova))
 
 
+# ---------- i collegamenti: ognuno si mette in pausa, si regola e si toglie dalle impostazioni ----------
 FONTI = {"myses": "mySES", "shelly": "Shelly", "home_assistant": "Home Assistant", "wallbox": "Wallbox"}
+PROGRAMMI = {"shelly": "Collega Shelly cloud"}  # gli altri si chiamano come la fonte
+QUANDO = {1: "Ogni ora", 6: "Ogni 6 ore", 12: "Ogni 12 ore", 24: "Una volta al giorno", 168: "Una volta alla settimana", 720: "Una volta al mese"}
+# La prima è la più frequente permessa: mySES è un sito da aprire con la password, Home Assistant può girare su un apparecchio piccolo.
+OGNI = {"myses": (24, 168, 720), "shelly": (1, 6, 24), "home_assistant": (1, 6, 24), "wallbox": (6, 12, 24, 168)}
+DI_SOLITO = {"myses": 168, "shelly": 1, "home_assistant": 1, "wallbox": 12}
+COSA = {"fatture": "Fatture", "consumi": "Consumi"}  # quello che si può scaricare da mySES
+AUTO = ("auto_mio", "auto_altro")
 
 
 def giri(c):
-    """{fonte: {visto, esito, errore, chiesto}}: com'è andato l'ultimo giro di ogni collegamento."""
+    """{fonte: stato e scelte}: com'è andato l'ultimo giro di ogni collegamento e come l'utente lo ha regolato."""
     g, f = json.loads(db.leggi_impostazione(c, "casa_giri", "{}")), fonti(c)
-    vuoto = {"visto": None, "esito": "", "errore": "", "chiesto": None}
-    esito = {k: vuoto | g.get(k, {}) for k in FONTI}
+    vuoto = {"visto": None, "esito": "", "errore": "", "chiesto": None, "acceso": True, "cosa": list(COSA), "contatore": "auto_altro", "rinnova": False, "scollega": False}
+    esito = {k: vuoto | {"ogni": DI_SOLITO[k], "nome": n, "programma": PROGRAMMI.get(k, f"Collega {n}")} | g.get(k, {}) for k, n in FONTI.items()}
     esito["home_assistant"] |= {"visto": f.get("visto"), "errore": f.get("errore", "")}
+    for x in esito.values():
+        x.setdefault("collegato", bool(x["visto"] or x["errore"]))
+        x["quando"] = QUANDO[x["ogni"]]
     return esito
 
 
 def _segna_giro(c, fonte, **k):
     if fonte not in FONTI:
         raise Rifiutato("Questa fonte non esiste")
-    g = json.loads(db.leggi_impostazione(c, "casa_giri", "{}"))
-    g[fonte] = g.get(fonte, {}) | k
-    db.scrivi_impostazione(c, "casa_giri", json.dumps(g, ensure_ascii=False))
+    with db.insieme(c):  # qui ci sono anche le scelte dell'utente: un giro che finisce adesso non deve coprirle
+        g = json.loads(db.leggi_impostazione(c, "casa_giri", "{}"))
+        g[fonte] = g.get(fonte, {}) | k
+        db.scrivi_impostazione(c, "casa_giri", json.dumps(g, ensure_ascii=False))
+
+
+def _collegata(c, fonte):
+    if fonte not in FONTI:
+        raise Rifiutato("Questa fonte non esiste")
+    if not (x := giri(c)[fonte])["collegato"]:
+        raise Rifiutato(f"{FONTI[fonte]} non è collegato: sul PC apri «{x['programma']}»")
+    return x
 
 
 def chiedi_giro(c, fonte):
+    if not _collegata(c, fonte)["acceso"]:
+        raise Rifiutato(f"{FONTI[fonte]} è in pausa: riaccendilo nelle impostazioni")
     _segna_giro(c, fonte, chiesto=db.iso())
+
+
+def regola_giro(c, fonte, acceso, ogni, cosa=(), contatore=""):
+    """Le scelte dell'utente su un collegamento. In pausa restano credenziali, dati e scelte."""
+    x, nuovo = _collegata(c, fonte), {"acceso": bool(acceso), "ogni": ogni}
+    if ogni not in OGNI[fonte]:
+        raise Rifiutato("Scegli ogni quanto aggiornare")
+    if fonte == "myses":
+        if not (cosa := [k for k in COSA if k in cosa]):
+            raise Rifiutato("Scegli almeno una cosa da scaricare, oppure metti in pausa il collegamento")
+        nuovo["cosa"] = cosa
+    if fonte == "wallbox":
+        if contatore not in AUTO:
+            raise Rifiutato("Scegli di chi è l'auto che si ricarica")
+        nuovo["contatore"] = contatore
+    if not acceso:
+        nuovo["chiesto"] = None
+    elif not x["acceso"] or set(nuovo.get("cosa", ())) - set(x["cosa"]):  # si riparte subito solo se c'è qualcosa di nuovo da leggere
+        nuovo["chiesto"] = db.iso()
+    with db.transazione(c):
+        if nuovo.get("contatore", x["contatore"]) != x["contatore"]:  # le ricariche già lette seguono l'auto, con i mesi scelti
+            c.execute("UPDATE casa_lettura SET contatore=? WHERE fonte='wallbox'", (contatore,))
+        _segna_giro(c, fonte, **nuovo)
+        db.annota(c, db.TU, f"cambiato il collegamento «{FONTI[fonte]}»: {'acceso' if acceso else 'in pausa'}")
+
+
+def collegato(c, fonte, chiedi=False):
+    """Il programma sul PC ha una credenziale nuova: il collegamento riparte."""
+    with db.insieme(c):
+        _segna_giro(c, fonte, collegato=True, acceso=True, rinnova=False, scollega=False, errore="", chiesto=db.iso() if chiedi else None)
+        if fonte == "home_assistant":
+            db.scrivi_impostazione(c, "casa_fonti", json.dumps(fonti(c) | {"errore": ""}, ensure_ascii=False))
+        db.annota(c, db.TU, f"collegato «{FONTI[fonte]}»")
+
+
+def chiedi_scollega(c, fonte):
+    """La credenziale sta sul PC: qui resta la richiesta, e intanto il collegamento non legge più."""
+    _collegata(c, fonte)
+    with db.insieme(c):
+        _segna_giro(c, fonte, scollega=True, chiesto=None)
+        db.annota(c, db.TU, f"chiesto di scollegare «{FONTI[fonte]}»")
+
+
+def scollegato(c, fonte, errore=""):
+    """Il PC ha tolto la credenziale e ha controllato che non ci sia più. I dati già letti restano."""
+    if errore:
+        return esito_giro(c, fonte, errore=errore) if fonte != "home_assistant" else (_segna_giro(c, fonte, scollega=False), segna_errore(c, errore))
+    with db.insieme(c):
+        _segna_giro(c, fonte, collegato=False, scollega=False, visto=None, esito="", errore="", rinnova=False, chiesto=None)
+        if fonte == "home_assistant":
+            db.scrivi_impostazione(c, "casa_fonti", json.dumps(fonti(c) | {"visto": None, "errore": ""}, ensure_ascii=False))
+        db.annota(c, db.TU, f"scollegato «{FONTI[fonte]}»: la credenziale non è più sul PC")
+
+
+def da_rinnovare(c):
+    """I collegamenti accesi che non leggono più finché l'utente non li collega di nuovo."""
+    return [k for k, x in giri(c).items() if x["collegato"] and x["acceso"] and x["rinnova"]]
+
+
+def per_il_pc(c):
+    return {k: {"acceso": x["acceso"] and not x["scollega"], "ogni": x["ogni"], "cosa": x["cosa"], "scollega": x["scollega"]} for k, x in giri(c).items()}
 
 
 def da_fare(c):
@@ -929,8 +1016,8 @@ def da_fare(c):
     return chiesti
 
 
-def esito_giro(c, fonte, esito="", errore=""):
-    _segna_giro(c, fonte, esito=str(esito)[:300], errore=str(errore)[:300], chiesto=None, **({} if errore else {"visto": db.iso()}))
+def esito_giro(c, fonte, esito="", errore="", rinnova=False):
+    _segna_giro(c, fonte, esito=str(esito)[:300], errore=str(errore)[:300], rinnova=bool(rinnova), chiesto=None, **({"scollega": False} if errore else {"visto": db.iso(), "collegato": True}))
 
 
 def mesi_wallbox(c):
@@ -939,28 +1026,28 @@ def mesi_wallbox(c):
 
 
 def scegli_wallbox(c, mesi):
-    ci_sono = {r[0] for r in c.execute("SELECT mese FROM casa_lettura WHERE contatore='auto_altro' AND fonte='wallbox'")}
+    ci_sono = {r[0] for r in c.execute("SELECT mese FROM casa_lettura WHERE fonte='wallbox'")}
     db.scrivi_impostazione(c, "casa_wallbox", json.dumps(sorted(ci_sono & set(mesi))))
 
 
 def ricevi_wallbox(c, dati):
-    """Le ricariche dell'auto dell'altro appartamento, mese per mese. Non entrano nei conti finché l'utente non lo dice."""
+    """Le ricariche dell'auto scelta nelle impostazioni, mese per mese. Non entrano nei conti finché l'utente non lo dice."""
     try:
         mesi = {str(m): float(v) for m, v in dati["mesi"].items()}
     except (KeyError, TypeError, ValueError, AttributeError):
         raise Rifiutato("Le ricariche della Wallbox non sono valide") from None
     with db.transazione(c):
-        n = salva_letture(c, "auto_altro", mesi, "wallbox")
+        n = salva_letture(c, giri(c)["wallbox"]["contatore"], mesi, "wallbox")
         esito_giro(c, "wallbox", f"{n} mesi letti.")
     return {"salvate": n}
 
 
 def confronta_wallbox(c):
     """[(mese, kWh che valgono senza la Wallbox, kWh della Wallbox o None)], dal più nuovo. Un mese senza ricariche si vede come buco: l'auto ferma e i dati persi da qui non si distinguono."""
-    suoi = {r["mese"]: r["kwh"] for r in c.execute("SELECT mese, kwh FROM casa_lettura WHERE contatore='auto_altro' AND fonte='wallbox'")}
+    suoi, auto = {r["mese"]: r["kwh"] for r in c.execute("SELECT mese, kwh FROM casa_lettura WHERE fonte='wallbox'")}, giri(c)["wallbox"]["contatore"]
     esito, ora = [], date.today().isoformat()[:7]
     for a in range(int(min(suoi)[:4]), int(ora[:4]) + 1) if suoi else ():
-        altri = letture(c, a, False)["auto_altro"]
+        altri = letture(c, a, False)[auto]
         esito += [(m, altri[i], suoi.get(m)) for i in range(12) if min(suoi) <= (m := f"{a}-{i + 1:02d}") <= max(ora, max(suoi))]
     return esito[::-1]
 
@@ -1011,7 +1098,7 @@ def ricevi_shelly(c, dati):
         detto = str(dati.get("esito") or "")[:200]
         esito_giro(c, "shelly", detto or (f"{n} letture mensili aggiornate." if s["scelte"] else "Scegli qui sotto quale contatore è quale."))
         if e := dati.get("errore"):
-            _segna_giro(c, "shelly", errore=str(e)[:300])
+            _segna_giro(c, "shelly", errore=str(e)[:300], rinnova=bool(dati.get("rinnova")))
     return {"salvate": n}
 
 

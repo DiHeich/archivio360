@@ -11,7 +11,13 @@ import myses_finto  # noqa: E402
 import segreti_windows  # noqa: E402
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="gira sul PC di casa")
+SCELTE = {"acceso": True, "ogni": 168, "cosa": ["fatture", "consumi"], "scollega": False}
 BUONA = ("mario@prova.test", 'gi"us\\ta è')
+
+
+def portale_finto(detto):
+    """Risponde con le scelte di sempre e tiene il resto di quello che gli si dice."""
+    return lambda: lambda via, dati: {"fonti": {"myses": SCELTE}} if via.endswith("/collegamenti") else detto.append(dati)
 
 
 @pytest.fixture
@@ -57,7 +63,7 @@ def test_ingresso_rifiutato_si_ferma(pc, browser, monkeypatch, capsys, codice, c
     monkeypatch.setattr(myses, "SITO", sito)
     monkeypatch.setattr(myses.giro, "__defaults__", (sito, *myses.giro.__defaults__[1:]))
     monkeypatch.setattr(segreti_windows, "leggi", lambda n: chi)
-    monkeypatch.setattr(myses.comune, "portale", lambda: lambda via, dati: detto.append(dati))
+    monkeypatch.setattr(myses.comune, "portale", portale_finto(detto))
     try:
         myses.prova()
         myses.prova()
@@ -74,7 +80,7 @@ def test_una_volta_alla_settimana(pc, monkeypatch):
     giri, detto = [], []
     monkeypatch.setattr(segreti_windows, "leggi", lambda n: BUONA)
     monkeypatch.setattr(myses, "giro", lambda *a, **k: giri.append(1) or "ok")
-    monkeypatch.setattr(myses.comune, "portale", lambda: lambda via, dati: detto.append(dati))
+    monkeypatch.setattr(myses.comune, "portale", portale_finto(detto))
     myses.prova()
     myses.prova()
     assert len(giri) == 1
@@ -159,7 +165,7 @@ def test_pagina_che_non_si_apre_si_riprova(pc, monkeypatch):
     monkeypatch.setattr(myses, "entra", lambda b, *a: (_ for _ in ()).throw(myses.NonAperto("scaduto")))
     monkeypatch.setattr(segreti_windows, "leggi", lambda n: BUONA)
     detto = []
-    monkeypatch.setattr(myses.comune, "portale", lambda: lambda via, dati: detto.append(dati))
+    monkeypatch.setattr(myses.comune, "portale", portale_finto(detto))
     assert "Riprovo domani" in myses.prova(True)["errore"] and not myses.stato().get("fermo") and "scaduto" in detto[0]["errore"]
 
 

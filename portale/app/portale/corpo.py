@@ -2,7 +2,8 @@
 
 Ogni collegamento è di una persona sola, si accende e si regola nelle impostazioni; a leggere è il programma sul PC.
 Il primo di una fonte si chiama come la fonte («withings»), i successivi «withings-2», «withings-3». Le fonti restano distinte:
-per ogni gruppo ne vale una, scelta dall'utente, senza somme né medie tra apparecchi. Un giorno senza misure resta vuoto.
+per ogni gruppo l'utente sceglie quella che vale per prima, e le altre riempiono solo i giorni in cui lei non ha niente, oppure una sola.
+Lo stesso giorno non si somma mai tra due fonti. Un giorno senza misure resta vuoto.
 """
 import json
 import math
@@ -44,6 +45,7 @@ TIPI = {
     "pressione_minima": ("Pressione minima", "mmHg", "Pressione", 0, "singola"),
 }
 GRUPPI = list(dict.fromkeys(t[2] for t in TIPI.values()))
+PERNO = {"Sonno": "sonno"}  # una notte è di chi ha misurato quanto si è dormito: durata, fasi e respiro vengono dallo stesso apparecchio
 NEL_GRAFICO = ("peso", "grasso_percento", "sonno", "passi", "battito_riposo")  # gli andamenti che si vedono anche accanto agli esami
 PRIME = ("peso", "grasso_percento", "sonno", "battito_sonno", "passi", "distanza", "battito_riposo", "variabilita_battito", "temperatura", "pressione_massima", "pressione_minima")  # le altre stanno piegate sotto
 PERIODI = {"3": "3 mesi", "12": "Un anno", "tutto": "Tutto"}
@@ -160,7 +162,8 @@ def ricevi(c, fonte, misure, tutto=False):
 
 
 def scegli_fonte(c, persona, gruppo, fonte):
-    if gruppo not in GRUPPI or fonte not in FONTI:
+    """«google»: solo quella. «google+»: prima quella, e le altre riempiono i giorni vuoti."""
+    if gruppo not in GRUPPI or fonte.removesuffix("+") not in FONTI:
         raise Rifiutato("Questa scelta non esiste")
     db.scrivi_impostazione(c, f"corpo_fonte:{persona}:{gruppo}", fonte)
 
@@ -182,9 +185,36 @@ def ci_sono(c):
     return {x["persona"] for k, x in collegamenti(c).items() if k in piene}
 
 
-def _principale(c, persona, gruppo, fonti):
-    scelta = db.leggi_impostazione(c, f"corpo_fonte:{persona}:{gruppo}")
-    return scelta if scelta in fonti else next(k for k in FONTI if k in fonti)
+def _ordine(c, persona, gruppo, tutte):
+    """(le fonti che hanno questo gruppo, quelle che valgono in ordine). Si decide a ogni lettura: una notte arrivata dopo prende da sola il suo posto."""
+    ci = [k for k in FONTI if any(k in x for t, x in tutte.items() if TIPI[t][2] == gruppo)]
+    scelta = db.leggi_impostazione(c, f"corpo_fonte:{persona}:{gruppo}") or ""
+    if scelta in ci:
+        return ci, [scelta]
+    prima = scelta.removesuffix("+")
+    return ci, sorted(ci, key=lambda k: k != prima)
+
+
+def _unite(tutte, gruppo, ordine):
+    """{tipo: [(giorno, valore, fonte)]}: ogni giorno è di una fonte sola, la prima che lo ha."""
+    suoi = {t: x for t, x in tutte.items() if TIPI[t][2] == gruppo}
+    if len(ordine) == 1:
+        return {t: [(g, v, f) for g, v in x[f]] for t, x in suoi.items() for f in [ordine[0] if ordine[0] in x else next(iter(x))]}
+    di_chi = {}
+    for tipi in ([PERNO[gruppo]] if gruppo in PERNO else [], suoi):
+        for f in ordine:
+            for t in tipi:
+                for g, _ in suoi.get(t, {}).get(f, ()):
+                    di_chi.setdefault(g, f)
+    return {t: p for t, x in suoi.items() if (p := sorted(((g, v, f) for f in x for g, v in x[f] if di_chi[g] == f), key=lambda m: m[0]))}
+
+
+def _nomi(punti, passo):
+    """{settimana o mese: chi l'ha misurato}."""
+    chi = defaultdict(set)
+    for g, _, f in punti:
+        chi[_passo(date.fromisoformat(g), passo)].add(f)
+    return {g: " e ".join(FONTI[k]["nome"] for k in FONTI if k in ff) for g, ff in chi.items()}
 
 
 def _passo(giorno, passo):
@@ -219,20 +249,25 @@ def vista(c, persona, periodo="", oggi=None):
     passo = "giorno" if (oggi - da).days < 100 else "settimana" if (oggi - da).days < 800 else "mese"
     gruppi = []
     for gruppo in GRUPPI:
-        fonti = [k for k in FONTI if any(k in x for t, x in tutte.items() if TIPI[t][2] == gruppo)]
+        fonti, ordine = _ordine(c, persona, gruppo, tutte)
         if not fonti:
             continue
-        principale, voci = _principale(c, persona, gruppo, fonti), []
+        unite, voci, giorni = _unite(tutte, gruppo, ordine), [], defaultdict(set)
         for tipo, (nome, unita, g, _, come) in TIPI.items():
-            if g != gruppo or tipo not in tutte:
+            if g != gruppo or tipo not in unite:
                 continue
-            fonte = principale if principale in tutte[tipo] else next(iter(tutte[tipo]))
-            punti = tutte[tipo][fonte]
-            dentro = [(x, v) for x, v in punti if da.isoformat() <= x <= oggi.isoformat()]
-            serie = medie(dentro, passo) if come == "media" else [(date.fromisoformat(x), v, 1) for x, v in dentro]
-            voci.append(dict(tipo=tipo, nome=nome, unita=unita, come=come, fonte=FONTI[fonte]["nome"], giorno=punti[-1][0], ultimo=scrivi(punti[-1][1], tipo), serie=serie,
-                             cambio=scrivi(abs(d), tipo) if (d := serie[-1][1] - serie[0][1] if come == "media" and len(serie) > 2 else 0) and round(abs(d), TIPI[tipo][3]) else "", su=d > 0))
-        gruppi.append(dict(nome=gruppo, voci=voci, fonti=fonti, fonte=principale))
+            punti = unite[tipo]
+            dentro = [m for m in punti if da.isoformat() <= m[0] <= oggi.isoformat()]
+            for x, _, f in dentro:
+                giorni[f].add(x)
+            serie = medie([m[:2] for m in dentro], passo) if come == "media" else [(date.fromisoformat(x), v, 1) for x, v, _ in dentro]
+            chi = _nomi(dentro, passo if come == "media" else "giorno")
+            stessa = len({f for *_, f in dentro}) == 1  # tra due apparecchi la differenza non dice come è cambiata la persona
+            voci.append(dict(tipo=tipo, nome=nome, unita=unita, come=come, fonte=FONTI[punti[-1][2]]["nome"], chi=chi if len(fonti) > 1 else {}, giorno=punti[-1][0], ultimo=scrivi(punti[-1][1], tipo), serie=serie,
+                             cambio=scrivi(abs(d), tipo) if (d := serie[-1][1] - serie[0][1] if come == "media" and stessa and len(serie) > 2 else 0) and round(abs(d), TIPI[tipo][3]) else "", su=d > 0))
+        gruppi.append(dict(nome=gruppo, voci=voci, fonte=ordine[0] if len(ordine) == 1 and len(fonti) > 1 else f"{ordine[0]}+",
+                           scelte=[(f"{f}+", f"{FONTI[f]['nome']}, poi {' e '.join(FONTI[k]['nome'] for k in fonti if k != f)}") for f in fonti] + [(f, f"Solo {FONTI[f]['nome']}") for f in fonti] if len(fonti) > 1 else [],
+                           giorni=[(FONTI[f]["nome"], len(giorni[f])) for f in ordine if giorni[f]] if len(ordine) > 1 else []))
     dubbie = sum(n for f, n in c.execute("SELECT fonte, count(DISTINCT quando) FROM corpo_misura WHERE dubbia GROUP BY fonte").fetchall() if collegamenti(c).get(f, VUOTO)["persona"] == persona)
     return dict(gruppi=gruppi, periodo=periodo, periodi=PERIODI, da=da, a=oggi, passo=passo, dubbie=dubbie)
 
@@ -243,10 +278,10 @@ def nel_tempo(c, persona):
     for tipo in NEL_GRAFICO:
         if tipo in tutte:
             nome, unita, gruppo, _, _ = TIPI[tipo]
-            gr = [k for k in FONTI if any(k in x for t, x in tutte.items() if TIPI[t][2] == gruppo)]
-            f = p if (p := _principale(c, persona, gruppo, gr)) in tutte[tipo] else next(iter(tutte[tipo]))
+            punti = _unite(tutte, gruppo, _ordine(c, persona, gruppo, tutte)[1]).get(tipo, [])
+            chi = _nomi(punti, "mese")
             esito.append((tipo, [dict(data=g.isoformat(), valore=v, limiti={"minimo": None, "massimo": None}, origine="nessuna", segno="medio",
-                                      nota=f"{nome}: {scrivi(v, tipo)} {unita}, media di {g:%m.%Y} su {n} {'giorno' if n == 1 else 'giorni'}. {FONTI[f]['nome']}, stima dell'apparecchio") for g, v, n in medie(tutte[tipo][f], "mese")]))
+                                      nota=f"{nome}: {scrivi(v, tipo)} {unita}, media di {g:%m.%Y} su {n} {'giorno' if n == 1 else 'giorni'}. {chi[g]}, stima dell'apparecchio") for g, v, n in medie([m[:2] for m in punti], "mese")]))
     return esito
 
 

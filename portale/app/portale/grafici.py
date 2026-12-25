@@ -135,8 +135,10 @@ def traccia(punti, primo, ultimo, nome, H=40, scala=False):
     return Markup(f'<svg class="eventi" width="100%" height="{H}" role="group" aria-label="{escape(nome)}">{"".join(o)}</svg>')
 
 
-def andamento(serie, da, a, passo, nome, scrivi, unita, linea=True):
-    """Una misura nel tempo: serie = [(giorno, valore, quanti giorni)]. Dove mancano le misure la linea si interrompe, non scende a zero."""
+def andamento(serie, da, a, passo, nome, scrivi, unita, linea=True, chi=None):
+    """Una misura nel tempo: serie = [(giorno, valore, quanti giorni)]. Dove mancano le misure la linea si interrompe, non scende a zero.
+    `chi` = {giorno: apparecchio}: la linea si interrompe anche dove cambia, perché due apparecchi misurano in modo diverso."""
+    chi = chi or {}
     if not serie:
         return ""
     t = tacche(min(v for _, v, _ in serie), max(v for _, v, _ in serie), 3)
@@ -155,7 +157,7 @@ def andamento(serie, da, a, passo, nome, scrivi, unita, linea=True):
             o.append(f'<text class="et centro" x="{min(L - 16, max(sx + 12, x(g))):.1f}" y="{A - 6}">{g.year if largo > 800 else M3[g.month - 1]}</text>')
         pezzi = []
         for g, v, _ in serie if linea else ():
-            if pezzi and (g - pezzi[-1][-1][0]).days <= salto:
+            if pezzi and (g - pezzi[-1][-1][0]).days <= salto and chi.get(g) == chi.get(pezzi[-1][-1][0]):
                 pezzi[-1].append((g, v))
             else:
                 pezzi.append([(g, v)])
@@ -167,7 +169,7 @@ def andamento(serie, da, a, passo, nome, scrivi, unita, linea=True):
             sinistra = (x(serie[i - 1][0]) + x(g)) / 2 if i else sx
             destra = (x(g) + x(serie[i + 1][0])) / 2 if i + 1 < len(serie) else L
             quando = f"{g.day}.{g.month}.{g.year}" if passo == "giorno" or not linea else f"{'settimana del ' + format(g, '%d.%m.%Y') if passo == 'settimana' else M3[g.month - 1] + ' ' + str(g.year)}, media di {n} {'giorno' if n == 1 else 'giorni'}"
-            nota = escape(f"{scrivi(v)} {unita}".strip() + f", {quando}")
+            nota = escape(f"{scrivi(v)} {unita}".strip() + f", {quando}" + (f", {chi[g]}" if g in chi else ""))
             o.append(f'<rect class="tocco" tabindex="0" role="img" aria-label="{nota}" x="{sinistra:.1f}" y="0" width="{max(1, destra - sinistra):.1f}" height="{A - giu}" data-nota="{nota}"/>')
         return "".join(o) + "</svg>"
 

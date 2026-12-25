@@ -205,6 +205,36 @@ def test_solo_letture():
     assert all(a.endswith(".readonly") for a in g.AMBITI)
 
 
+def test_google_riempie_solo_le_notti_vuote(cloud, pc, dentro, c):  # noqa: F811
+    for f in ("google", "withings"):
+        corpo.collegato(c, f, "Ada Rossi")
+    notte_ = lambda f, giorno, ore, **k: corpo.ricevi(c, f, [[t, date.fromisoformat(giorno).toordinal(), giorno, v, dubbia] for dubbia in [k.pop("dubbia", False)] for t, v in ({"sonno": ore} | k).items()])
+    notte_("withings", "2031-08-01", 18.1, russare=941)
+    for n, ore in (("01", 11.1), ("02", 12.2), ("03", 13.3)):
+        notte_("google", f"2031-08-{n}", ore, respiro_sonno=61)
+    notte_("withings", "2031-08-03", 18.3, dubbia=True)  # di un'altra persona: la notte resta vuota
+    corpo.ricevi(c, "google", [["respiro_sonno", 4, "2031-08-04", 62, False]])
+
+    def sonno(tipo="sonno"):
+        g_ = next(x for x in corpo.vista(c, "Ada Rossi", "3", oggi=date(2031, 8, 9))["gruppi"] if x["nome"] == "Sonno")
+        v = next(x for x in g_["voci"] if x["tipo"] == tipo)
+        return [(d.day, x) for d, x, _ in v["serie"]], g_, v
+    punti, gruppo, voce = sonno()
+    assert punti == [(1, 18.1), (2, 12.2), (3, 13.3)] and gruppo["fonte"] == "withings+" and gruppo["giorni"] == [("Withings", 1), ("Google Health", 3)]
+    assert voce["fonte"] == "Google Health" and not voce["cambio"]  # tra due apparecchi la differenza non si calcola
+    assert sonno("respiro_sonno")[0] == [(2, 61), (3, 61), (4, 62)]  # la notte del primo è tutta di Withings
+    notte_("withings", "2031-08-02", 18.2)  # arrivata dopo quella di Google
+    assert sonno()[0] == [(1, 18.1), (2, 18.2), (3, 13.3)]
+    assert "Withings e Google Health, stima" in dict(corpo.nel_tempo(c, "Ada Rossi"))["sonno"][0]["nota"]
+    for f, n in (("withings", "11"), ("withings", "12"), ("google", "13")):  # nel passato: la pagina non disegna i giorni che devono venire
+        notte_(f, f"2001-08-{n}", 19)
+    pagina = dentro.get("/salute?persona=Ada&sezione=corpo&periodo=tutto").text
+    assert "Withings, poi Google Health" in pagina and "Solo Google Health" in pagina and "2 notti da Withings, 1 notte da Google Health" in pagina
+    for scelta, atteso in (("google+", [(1, 11.1), (2, 12.2), (3, 13.3)]), ("withings", [(1, 18.1), (2, 18.2)]), ("withings+", [(1, 18.1), (2, 18.2), (3, 13.3)])):
+        dentro.post("/salute/corpo/fonte", data={"csrf": csrf(dentro), "gruppo": "Sonno", "fonte": scelta, "persona": "Ada"}, follow_redirects=False)
+        assert sonno()[0] == atteso and sonno()[1]["fonte"] == scelta
+
+
 def test_si_sceglie_la_fonte_del_sonno(cloud, pc, dentro, c):  # noqa: F811
     corpo.collegato(c, "google", "Ada Rossi")
     corpo.collegato(c, "withings", "Ada Rossi")

@@ -122,7 +122,7 @@ In alternativa un solo progetto «External» può servire più persone. [Crea il
 
 Per aggiungere un'altra persona riapri lo stesso programma, scegli chi è e autorizza il suo profilo. Con Withings o un progetto «External» premi Invio per usare gli stessi codici. Con un progetto «Personal» scrivi N e metti i codici del suo. I collegamenti degli altri non cambiano, e ognuno ha le misure nella propria pagina.
 
-In **Impostazioni**, **Salute**, scegli per ogni persona che cosa leggere e ogni quanto. Da lì puoi anche mettere in pausa un collegamento o scollegarlo: in quel caso spariscono dal portale anche le sue misure. Se due collegamenti misurano la stessa cosa, le misure non si sommano: scegli quale vale.
+In **Impostazioni**, **Salute**, scegli per ogni persona che cosa leggere e ogni quanto. Da lì puoi anche mettere in pausa un collegamento o scollegarlo: in quel caso spariscono dal portale anche le sue misure. Se due collegamenti misurano la stessa cosa, le misure non si sommano. Di solito vale Withings, e Google Health riempie solo i giorni o le notti che mancano. Nella pagina **Salute**, per ogni gruppo di misure, puoi invertire l'ordine o usare una fonte sola.
 
 Le misure sono stime degli apparecchi, non esami medici, e non arrivano agli agenti né alle esportazioni. Per togliere codici e permesso dal PC, nella cartella `portale` esegui `.venv\Scripts\python pc\withings.py scollega` oppure `.venv\Scripts\python pc\google_salute.py scollega`.
 

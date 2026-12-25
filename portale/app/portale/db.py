@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS documento(
   da_inviare INTEGER NOT NULL DEFAULT 1,  -- sale a ogni modifica locale, torna a 0 quando Paperless ha ricevuto tutto
   data_finta TEXT,  -- la data che Paperless mette da sé a un documento senza data
   persone TEXT NOT NULL DEFAULT '[]', animali TEXT NOT NULL DEFAULT '[]',
-  pagato TEXT, pagato_si INTEGER NOT NULL DEFAULT 0, pagato_mano INTEGER NOT NULL DEFAULT 0,  -- pagato: la data, se si conosce; pagato_si: pagata anche senza data
+  pagato TEXT, pagato_si INTEGER NOT NULL DEFAULT 0, pagato_mano INTEGER NOT NULL DEFAULT 0,  -- pagato: la data, se si conosce; pagato_si: pagata anche senza data. Con la data e pagato_si=0 il pagamento è programmato
   fiscale INTEGER, anno_fiscale INTEGER, altri_anni_fiscali TEXT NOT NULL DEFAULT '[]', voce_fiscale TEXT, fiscale_mano INTEGER NOT NULL DEFAULT 0,
   motivo_fiscale TEXT, regole_fiscali TEXT, fiscale_da_confermare INTEGER NOT NULL DEFAULT 0,
   doppione_di TEXT, doppione_scelto INTEGER NOT NULL DEFAULT 0);  -- fiscale NULL: non ancora valutato

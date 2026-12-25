@@ -41,7 +41,7 @@ La fattura di Azienda Elettrica Prova è intestata a Mario Prova. Il PDF va nell
 | --- | --- |
 | **Documenti** | Cercare per parole, persona, area e anno. |
 | **Da controllare** | Decidere i casi incerti: possibili doppioni, letture dubbie, scansioni non riuscite. |
-| **Scadenze** | Vedere fatture da pagare, disdette e documenti che scadono nei prossimi dodici mesi, e aggiungere promemoria. |
+| **Scadenze** | Vedere fatture da pagare, disdette e documenti che scadono nei prossimi dodici mesi, programmare un pagamento e aggiungere promemoria. |
 | **Spese** | Confrontare mesi, categorie e mittenti con l'anno prima. Di una spesa in comune conta solo la tua parte. |
 | **Spese fisse** | Tenere insieme assicurazioni, contratti e abbonamenti, con il costo annuo e il termine di disdetta. |
 | **Terzo pilastro** | Vedere quanto si è versato, quanto vale e quanto può valere anno per anno. La somma garantita è distinta dalla stima sui fondi. |

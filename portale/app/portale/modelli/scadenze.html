@@ -4,7 +4,7 @@
 {% block corpo %}
 <h1>Scadenze</h1>
 {{ m.di_chi(schede, persona, "/scadenze") }}
-<p class="aiuto">I prossimi dodici mesi. Una fattura sparisce quando la segni come pagata, o da sola se il pagamento è nei movimenti.</p>
+<p class="aiuto">I prossimi dodici mesi. Una fattura sparisce quando la segni come pagata, o da sola se il pagamento è nei movimenti. Se il pagamento è programmato, sta nel giorno in cui parte.</p>
 {% for mese, voci in mesi.items() %}<section{% if voci[0].mancano < 0 %} class="ritardo"{% endif %}><h2>{{ mese }}</h2>{% if voci[0].mancano < 0 %}{{ m.tardi(ritardo) }}{% endif %}{{ m.agenda(voci, csrf) }}</section>{% else %}<p class="vuoto">Nessuna scadenza nei prossimi dodici mesi{% if persona %} per questa scelta{% endif %}.</p>{% endfor %}
 <section><h2>Aggiungi un promemoria</h2><form method="post" action="/scadenze" class="modulo">{{ m.gettone(csrf) }}<label>Che cosa <input name="testo" size="34" maxlength="200" required placeholder="Per esempio Disdire l'abbonamento"></label><label>Quando <input type="date" name="data" required></label><button>Aggiungi</button></form></section>
 {% endblock %}

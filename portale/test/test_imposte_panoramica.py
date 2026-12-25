@@ -71,8 +71,8 @@ def test_conta_l_anno_del_pagamento(c, metti):
     metti(1, **F, data="2024-12-20")
     metti(2, **F, data="2025-12-20")
     metti(3, **F)
-    c.execute("UPDATE documento SET pagato='2026-01-15' WHERE id='DOC-000002'")
-    c.execute("UPDATE documento SET pagato='2025-03-01' WHERE id='DOC-000003'")
+    c.execute("UPDATE documento SET pagato='2026-01-15', pagato_si=1 WHERE id='DOC-000002'")
+    c.execute("UPDATE documento SET pagato='2025-03-01', pagato_si=1 WHERE id='DOC-000003'")
     q = lambda a: {d["id"]: d["anno_proposto"] for d in imposte.dossier(c, a)["valutare"]}
     assert q(2025) == {"DOC-000001": 2025, "DOC-000002": 2026} and q(2026) == {"DOC-000002": 2026}
     imposte.scegli(c, "DOC-000002", True, 2026, "Spese di malattia")

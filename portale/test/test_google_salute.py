@@ -102,7 +102,7 @@ def test_permesso_scaduto(cloud, pc, c):  # noqa: F811
 
 
 def test_collega(cloud, pc, c, monkeypatch, capsys):  # noqa: F811
-    risposte = iter(["", "1"] * 3)
+    risposte = iter(["1", ""] * 3)
     monkeypatch.setattr("builtins.input", lambda _: next(risposte))
     monkeypatch.setattr(letture_corpo.comune, "portale", lambda: pc)
     monkeypatch.setattr(letture_corpo.autorizza, "codice", lambda *a, **k: "codice-finto")
@@ -116,14 +116,14 @@ def test_collega(cloud, pc, c, monkeypatch, capsys):  # noqa: F811
     assert "lungo" not in "".join(f.read_text("utf-8") for f in letture_corpo.DATI.glob("*.json"))
     cloud["token"] = {"access_token": "breve", "refresh_token": "lungo-2", "scope": cloud["ambiti"], "refresh_token_expires_in": 604799}
     g.collega()
-    assert "Pubblica app" in capsys.readouterr().out
+    assert "crea un progetto «Personale»" in capsys.readouterr().out
 
 
 def test_un_account_per_persona(cloud, pc, c, monkeypatch):  # noqa: F811
     monkeypatch.setattr(letture_corpo.comune, "portale", lambda: pc)
     monkeypatch.setattr(letture_corpo.autorizza, "codice", lambda *a, **k: "codice-finto")
     for numero, chi in ((1, "111"), (2, "111"), (2, "222")):
-        risposte = iter(["", str(numero)])
+        risposte = iter([str(numero), ""])
         monkeypatch.setattr("builtins.input", lambda _, r=risposte: next(r))
         cloud["chi"] = chi
         if (numero, chi) == (2, "111"):
@@ -132,6 +132,44 @@ def test_un_account_per_persona(cloud, pc, c, monkeypatch):  # noqa: F811
         else:
             g.collega()
     assert corpo.collegamenti(c)["google-2"]["persona"] == "Ugo Rossi" and cloud["chiavi"]["Portale - Google Health (2)"][0] == "222"
+
+
+def test_ognuno_con_i_suoi_codici(cloud, pc, c, monkeypatch, capsys):  # noqa: F811
+    """Un progetto «Personale» vale solo per chi lo crea: i codici di uno non toccano quelli dell'altro."""
+    monkeypatch.setattr(letture_corpo.comune, "portale", lambda: pc)
+    monkeypatch.setattr(letture_corpo.autorizza, "codice", lambda *a, **k: "codice-finto")
+    monkeypatch.setattr(letture_corpo.getpass, "getpass", lambda _: "segreto-nuovo")
+    chiavi, app = cloud["chiavi"], "Portale - Google Health app"
+
+    def apri(chi, *risposte):
+        r = iter(risposte)
+        monkeypatch.setattr("builtins.input", lambda _: next(r))
+        cloud["chi"] = chi
+        g.collega()
+
+    def usati():
+        cloud["viste"].clear()
+        g.QUI.prova(True)
+        return [k["data"]["client_id"] for _, via, k in cloud["viste"] if via == g.GETTONE]
+    apri("111", "1", "")
+    comune_ = chiavi[app]
+    capsys.readouterr()
+    apri("222", "2", "n", "id-di-ugo")
+    detto = capsys.readouterr().out
+    assert "scrivi N e metti i codici del progetto di Ugo Rossi" in detto and "overview/personal" in detto
+    assert chiavi[app] == comune_ and chiavi["Portale - Google Health (2) app"] == ("id-di-ugo", "segreto-nuovo")
+    assert usati() == ["id-finto", "id-di-ugo"]
+    apri("222", "2", "")  # Invio: restano i suoi
+    assert usati() == ["id-finto", "id-di-ugo"]
+    # Ugo passa ai codici comuni, poi Ada li cambia: Ugo resta con quelli con cui è stato autorizzato.
+    chiavi.pop("Portale - Google Health (2) app")
+    apri("222", "2", "")
+    assert usati() == ["id-finto", "id-finto"]
+    apri("111", "1", "n", "id-di-ada")
+    assert chiavi[app][0] == "id-di-ada" and usati() == ["id-di-ada", "id-finto"]
+    corpo.togli(c, "google-2")
+    g.QUI.prova()
+    assert set(chiavi) == {app, "Portale - Google Health"} and usati() == ["id-di-ada"]
 
 
 def test_un_permesso_di_prima_resta_valido(cloud, pc, c):  # noqa: F811
@@ -144,7 +182,7 @@ def test_un_permesso_di_prima_resta_valido(cloud, pc, c):  # noqa: F811
 def test_app_in_prova_avvisa_un_giorno_prima_e_si_rinnova_con_un_invio(cloud, pc, dentro, c, monkeypatch):  # noqa: F811
     monkeypatch.setattr(letture_corpo.comune, "portale", lambda: pc)
     monkeypatch.setattr(letture_corpo.autorizza, "codice", lambda *a, **k: "codice-finto")
-    risposte = iter(["", "1", ""])
+    risposte = iter(["1", "", ""])
     monkeypatch.setattr("builtins.input", lambda _: next(risposte))
     dura = lambda s: cloud.update(token={"access_token": "breve", "refresh_token": "lungo-2", "scope": cloud["ambiti"], "refresh_token_expires_in": s})
     dura(604799)

@@ -92,19 +92,15 @@ def rispondi(c, d, scelta, quando="", cifra=""):
     if scelta == "no":
         c.execute("UPDATE documento SET costo='no' WHERE id=?", (d["id"],))
         return "Salvato. Questo sollecito non conta nelle spese."
-    try:
-        giorno = date.fromisoformat(quando).isoformat() if quando else d["pagato"]
-    except ValueError:
-        raise Rifiutato("La data del pagamento non è valida") from None
-    if giorno and giorno > date.today().isoformat():
-        raise Rifiutato("La data del pagamento è nel futuro")
+    giorno = panoramica.giorno_pagamento(quando) if quando else d["pagato"] if d["pagato_si"] else None
+    dopo = bool(giorno) and giorno > date.today().isoformat()
     pagati = fissi.centesimi(cifra.strip())
     if pagati == 0 or (pagati is None and scelta == "cifra"):
         raise Rifiutato("Scrivi quanto hai pagato. Se non hai pagato niente, scegli «No»")
     if pagati == d["importo_cent"]:
         pagati = None
-    c.execute("UPDATE documento SET costo='si', pagato=?, pagato_si=1, pagato_mano=1, pagato_cent=? WHERE id=?", (giorno, pagati, d["id"]))
-    return "Salvato. Conta nelle spese " + ("con la cifra che hai pagato." if pagati else "ed è segnato come pagato.")
+    c.execute("UPDATE documento SET costo='si', pagato=?, pagato_si=?, pagato_mano=1, pagato_cent=? WHERE id=?", (giorno, int(not dopo), pagati, d["id"]))
+    return "Salvato. Conta nelle spese " + ("con la cifra che hai pagato." if pagati else "e il pagamento è programmato." if dopo else "ed è segnato come pagato.")
 
 
 def contati_due_volte(docs, conta):

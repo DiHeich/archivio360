@@ -53,7 +53,7 @@ def _gettone(dati):
 
 
 def entra(permesso):
-    app, lungo = segreti_windows.leggi(QUI.app), segreti_windows.leggi(permesso)
+    app, lungo = QUI.codici(permesso), segreti_windows.leggi(permesso)
     if not app or not lungo:
         raise Fermo("Google Health non è collegato su questo PC")
     d = _gettone({"grant_type": "refresh_token", "client_id": app[0], "client_secret": app[1], "refresh_token": lungo[1]})
@@ -182,7 +182,7 @@ def scambia(app, codice):
         raise Guasto("Google non ha dato il permesso per gli aggiornamenti automatici")
     chi, dura = _chi(d["access_token"]), int(d.get("refresh_token_expires_in") or 0)
     if dura:
-        print(f"\nIl tuo progetto Google è in prova, quindi l'autorizzazione dura {round(dura / 86400)} giorni. Il portale avvisa un giorno prima: basta riaprire questo programma e premere Invio, senza riscrivere i codici.\nPer non doverlo rifare, in https://console.cloud.google.com/auth/audience premi «Pubblica app», se il pulsante è attivo.")
+        print(f"\nIl tuo progetto Google è in prova, quindi l'autorizzazione dura {round(dura / 86400)} giorni. Il portale avvisa un giorno prima: basta riaprire questo programma e premere Invio, senza riscrivere i codici.\nPer non doverlo rifare, crea un progetto «Personale» in https://console.cloud.google.com/auth/overview/personal, poi riapri questo programma e scrivi N per mettere i nuovi codici.")
     return chi, d["refresh_token"], dura or None
 
 
@@ -190,14 +190,15 @@ def collega():
     QUI.collega("""Collegamento a Google Health, in sola lettura: Fitbit e orologi Google.
 
 Il programma legge sonno, passi, distanza e battito. Non può cambiare o cancellare niente nel tuo account.""", f"""Serve un tuo progetto Google gratuito, da creare una volta sola:
-1. Apri https://console.cloud.google.com/projectcreate con lo stesso account Google dell'orologio e crea un progetto.
-2. Apri https://console.cloud.google.com/apis/library/health.googleapis.com e premi «Abilita» («Enable»).
-3. Apri https://console.cloud.google.com/auth/overview, premi «Inizia» («Get started»), scegli «Esterno» («External») e metti la tua e-mail.
-4. In «Pubblico» («Audience») premi «Pubblica app» («Publish app»). Se il pulsante resta spento va bene lo stesso: in «Utenti di prova» aggiungi l'account Google di ogni persona. In prova l'autorizzazione dura sette giorni, il portale avvisa un giorno prima e per rinnovarla basta riaprire questo programma.
-5. In «Client» («Clients») crea un client «Applicazione web» («Web application») e in «URI di reindirizzamento autorizzati» («Authorized redirect URIs») metti: {RITORNO}
-6. Compaiono Client ID e Client secret: copiali qui.""", ACCESSO,
+1. Entra in Google con l'account dell'orologio della persona da collegare: un progetto «Personale» vale solo per l'account che lo crea, quindi ogni persona ha il suo.
+2. Apri https://console.cloud.google.com/auth/overview/personal e crea il progetto in modalità «Personale» («Personal»).
+3. Come tipo di client scegli «Applicazione web» («Web application») e in «URI di reindirizzamento autorizzati» («Authorized redirect URIs») metti: {RITORNO}
+4. Compaiono Client ID e Client secret: tieni aperta quella finestra finché non li hai copiati qui.
+5. Con il nuovo progetto selezionato in alto, apri https://console.cloud.google.com/apis/library/health.googleapis.com e premi «Abilita» («Enable»).
+In alternativa va bene un progetto «Esterno» («External»), uno solo per più persone. Finché è in prova, però, l'autorizzazione va rinnovata ogni sette giorni. I passi sono in docs/INSTALLAZIONE.md.""", ACCESSO,
                 {"scope": " ".join(AMBITI), "access_type": "offline", "prompt": "select_account consent"}, RITORNO, scambia,
-                "Entra con l'account Google di {persona}. Google avvisa che l'app non è verificata: è il tuo progetto, quindi scegli «Advanced» o «Avanzate» e continua. Poi spunta tutte le caselle.")
+                "Entra con l'account Google di {persona}. Google avvisa che l'app non è verificata: è il tuo progetto, quindi scegli «Advanced» o «Avanzate» e continua. Poi spunta tutte le caselle.",
+                "Se il progetto Google dei codici già salvati è «Personale» vale solo per chi lo ha creato: scrivi N e metti i codici del progetto di {persona}.\nSe è «Esterno» e {persona} è tra gli utenti ammessi, premi Invio.")
 
 
 if __name__ == "__main__":

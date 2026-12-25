@@ -56,7 +56,7 @@ class Manca(Fermo):
 
 
 class Collegamento:
-    """Una fonte, con un collegamento per ogni persona: stessa app, permessi separati.
+    """Una fonte, con un collegamento per ogni persona: permessi separati, e la stessa app oppure una per ciascuno.
     `leggi(permesso, voluti, stato, tutto, adesso)` dà le misure e che cosa ricordare per la prossima volta."""
 
     def __init__(self, fonte, nome, leggi):
@@ -67,6 +67,22 @@ class Collegamento:
         """Dove Windows conserva il permesso di una persona. Il primo collegamento non ha numero."""
         n = chiave.partition("-")[2]
         return f"Portale - {self.nome}" + (f" ({n})" if n else "")
+
+    def codici(self, permesso):
+        """L'app con cui è stato dato un permesso: quella della persona, se ne ha una sua, altrimenti quella comune."""
+        return segreti_windows.leggi(f"{permesso} app") or segreti_windows.leggi(self.app)
+
+    def _conserva(self, chiave, app, chi, permesso, altri):
+        """Un permesso vale solo con la sua app: chi usava quella comune la tiene, anche se qui cambia."""
+        sua, comune_ = f"{self.permesso(chiave)} app", segreti_windows.leggi(self.app)
+        if comune_ != app:
+            for k in altri if sua == self.app and comune_ else ():
+                if k != chiave and segreti_windows.leggi(self.permesso(k)) and not segreti_windows.leggi(f"{self.permesso(k)} app"):
+                    segreti_windows.conserva(f"{self.permesso(k)} app", *comune_)
+            segreti_windows.conserva(sua, *app)
+        elif sua != self.app:
+            segreti_windows.togli(sua)
+        segreti_windows.conserva(self.permesso(chiave), chi, permesso)
 
     def stato(self, chiave, nuovo=None):
         f = DATI / f"{chiave}.json"
@@ -133,6 +149,8 @@ class Collegamento:
 
     def dimentica(self, chiave):
         segreti_windows.togli(self.permesso(chiave))
+        if (sua := f"{self.permesso(chiave)} app") != self.app:
+            segreti_windows.togli(sua)
         (DATI / f"{chiave}.json").unlink(missing_ok=True)
 
     def _una(self, chiama, chiave, voluto, subito):
@@ -148,8 +166,8 @@ class Collegamento:
             print(f"La lettura di {self.nome} si è interrotta ({type(e).__name__}).")
             di(errore=f"La lettura si è interrotta ({type(e).__name__})")
 
-    def collega(self, spiega, passi, accesso, parametri, ritorno, scambia, avverti):
-        """Chiede i codici dell'app dell'utente, apre la pagina del produttore e fa la prima lettura. Un'altra persona si aggiunge rifacendo solo l'autorizzazione.
+    def collega(self, spiega, passi, accesso, parametri, ritorno, scambia, avverti, altra=""):
+        """Chiede i codici dell'app dell'utente, apre la pagina del produttore e fa la prima lettura. Un'altra persona si aggiunge con gli stessi codici o con i suoi: `altra` spiega quali servono.
         `scambia(app, codice)` dà (chi è per il produttore, permesso, fra quanti secondi il permesso scade oppure None)."""
         print(spiega + "\nI codici restano in Gestione credenziali di Windows, solo per il tuo utente.\n")
         try:
@@ -160,34 +178,36 @@ class Collegamento:
             sys.exit("Il portale non risponde. Accendilo e riapri questa finestra.")
         if not persone:
             sys.exit("Prima aggiungi una persona nel portale, in Impostazioni.")
-        app, persona = segreti_windows.leggi(self.app), next((p for p, k in gia.items() if p in persone and sue[k].get("rinnova")), None)
-        if app and persona and input(f"L'autorizzazione di {persona} va rinnovata. Premi Invio per farlo adesso, oppure scrivi N per altro: ").strip():
+        di = lambda p: self.codici(self.permesso(gia[p])) if p in gia else segreti_windows.leggi(self.app)
+        persona = next((p for p, k in gia.items() if p in persone and sue[k].get("rinnova") and di(p)), None)
+        if persona and input(f"L'autorizzazione di {persona} va rinnovata. Premi Invio per farlo adesso, oppure scrivi N per altro: ").strip():
             persona = None
-        if app and persona:
-            pass  # i codici ci sono e la persona si sa: resta solo il browser
-        elif not app or input("I codici della tua app ci sono già. Premi Invio per usarli, oppure scrivi N per cambiarli: ").strip().lower() == "n":
+        rinnovo = bool(persona)  # i codici ci sono e la persona si sa: resta solo il browser
+        persona = persona or autorizza.scegli_persona(persone, {p: "già collegata, si autorizza di nuovo" for p in persone if p in gia})
+        app = di(persona)
+        if app and not rinnovo and altra and persona not in gia:
+            print("\n" + altra.format(persona=persona))
+        if not app or not rinnovo and input((f"I codici per {persona} ci sono già. Premi Invio per usarli" if persona in gia else "Ci sono già dei codici. Premi Invio per usare gli stessi") + ", oppure scrivi N per metterne altri: ").strip().lower() == "n":
             print(passi + "\nIn questa finestra si incolla con il tasto destro.\n")
             app = input("Client ID, poi Invio: ").strip(), getpass.getpass("Secret (non si vede), poi Invio: ").strip()
             if not all(app):
                 sys.exit("Niente di collegato. Riapri quando vuoi.")
-        persona = app and persona or autorizza.scegli_persona(persone, {p: "già collegata, si autorizza di nuovo" for p in persone if p in gia})
         print(f"\nSi apre la pagina di {self.nome}. {avverti.format(persona=persona)}")
         try:
             with self.solo() as libero:
                 if not libero:
                     sys.exit("Una lettura è in corso: riprova tra un minuto.")
                 chi, permesso, dura = scambia(app, autorizza.codice(accesso, parametri | {"client_id": app[0]}, ritorno))
-                segreti_windows.conserva(self.app, *app)
                 di_chi = {k: segreti_windows.leggi(self.permesso(k)) for k in gia.values()}
                 for p, k in gia.items():
                     if p and p != persona and di_chi[k] and di_chi[k][0] == chi:
-                        segreti_windows.conserva(self.permesso(k), chi, permesso)  # il permesso appena dato è il suo, e il più nuovo
+                        self._conserva(k, app, chi, permesso, gia.values())  # il permesso appena dato è il suo, e il più nuovo
                         sys.exit(f"\nHai autorizzato il profilo di {p}, che è già collegato: non ho aggiunto {persona} e per {p} non cambia niente.\nRiapri questa finestra e scegli l'altro profilo, oppure entra con l'altro account.")
                 prima = di_chi.get(gia.get(persona))
                 if prima and prima[0] not in (chi, self.fonte) and input(f"\nPrima per {persona} era collegato un altro profilo. Se cambi, le misure di prima si sostituiscono. Scrivi SI per cambiare: ").strip().lower() not in ("si", "sì"):
                     sys.exit("Non ho cambiato niente.")
                 chiave = chiama(f"/api/pc/salute/{self.fonte}/collegato", {"persona": persona}).get("chiave", self.fonte)
-                segreti_windows.conserva(self.permesso(chiave), chi, permesso)
+                self._conserva(chiave, app, chi, permesso, gia.values())
                 self.stato(chiave, {"scade": int(time.time()) + dura} if dura else {})
         except Fermo:
             sys.exit(f"\n{self.nome} non ha accettato i codici. Controlla Client ID, Secret e l'indirizzo {ritorno}, poi riapri questa finestra.")

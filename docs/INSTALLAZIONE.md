@@ -111,14 +111,16 @@ Chi ha una bilancia, un sensore del sonno, un termometro o un misuratore di pres
 1. Su [developer.withings.com](https://developer.withings.com/dashboard/) crea un'applicazione gratuita di tipo «Public API integration», con Callback URL `http://localhost:8989/withings`.
 2. Apri `portale/Collega Withings.cmd`, incolla Client ID e Secret, scegli di chi sono le misure e autorizza nel browser. Codici e permesso restano in Gestione credenziali di Windows.
 
-Chi ha un Fitbit o un orologio Google può leggere sonno, passi, distanza e battito dalla Google Health API, con un proprio progetto Google Cloud:
+Chi ha un Fitbit o un orologio Google può leggere sonno, passi, distanza e battito dalla Google Health API, con un proprio progetto Google Cloud. La strada consigliata è un progetto «Personal»: vale solo per l'account che lo crea, quindi ogni persona ha il suo, e non ha la scadenza di sette giorni dei progetti in prova.
 
-1. [Crea un progetto](https://console.cloud.google.com/projectcreate) con l'account Google dell'orologio e attiva la [Google Health API](https://console.cloud.google.com/apis/library/health.googleapis.com).
-2. In [Google Auth Platform](https://console.cloud.google.com/auth/overview) configura l'app come «External». In «Audience» premi «Publish app». Se il pulsante resta spento, l'app può restare in prova: aggiungi in «Test users» l'account di ogni persona. In prova l'autorizzazione dura sette giorni. Il portale avvisa un giorno prima, e per rinnovarla basta riaprire il programma del punto 4 e premere Invio.
-3. In «Clients» crea un client «Web application» con «Authorized redirect URI» `http://localhost:8990/google`.
-4. Apri `portale/Collega Google Health.cmd` e incolla Client ID e Client secret. Google avvisa che l'app non è verificata: è il tuo progetto, quindi prosegui e spunta tutte le caselle.
+1. Entra in Google con l'account dell'orologio e [crea un progetto «Personal»](https://console.cloud.google.com/auth/overview/personal).
+2. Crea un client «Web application» con «Authorized redirect URI» `http://localhost:8990/google`. Tieni aperta la finestra con Client ID e Client secret.
+3. Nello stesso progetto attiva la [Google Health API](https://console.cloud.google.com/apis/library/health.googleapis.com).
+4. Apri `portale/Collega Google Health.cmd`, scegli la persona e incolla Client ID e Client secret. Se Google avvisa che l'app non è verificata, prosegui: è il tuo progetto. Poi spunta tutte le caselle.
 
-Per aggiungere un'altra persona riapri lo stesso programma, usa i codici già salvati e autorizza il suo profilo. Ognuno vede le misure nella propria pagina.
+In alternativa un solo progetto «External» può servire più persone. [Crea il progetto](https://console.cloud.google.com/projectcreate), attiva la stessa API e crea lo stesso client. In [Google Auth Platform](https://console.cloud.google.com/auth/overview), alla voce «Audience», premi «Publish app». Se il pulsante resta spento, l'app può restare in prova: aggiungi in «Test users» l'account di ogni persona. In prova l'autorizzazione dura sette giorni. Il portale avvisa un giorno prima, e per rinnovarla basta riaprire `Collega Google Health.cmd` e premere Invio.
+
+Per aggiungere un'altra persona riapri lo stesso programma, scegli chi è e autorizza il suo profilo. Con Withings o un progetto «External» premi Invio per usare gli stessi codici. Con un progetto «Personal» scrivi N e metti i codici del suo. I collegamenti degli altri non cambiano, e ognuno ha le misure nella propria pagina.
 
 In **Impostazioni**, **Salute**, scegli per ogni persona che cosa leggere e ogni quanto. Da lì puoi anche mettere in pausa un collegamento o scollegarlo: in quel caso spariscono dal portale anche le sue misure. Se due collegamenti misurano la stessa cosa, le misure non si sommano: scegli quale vale.
 

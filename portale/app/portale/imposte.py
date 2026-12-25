@@ -93,8 +93,8 @@ def completa(c, anno, voce, si):
 
 def anno_pagato(c, d):
     """L'anno in cui la spesa è stata pagata, se si vede: segnata dal proprietario o trovata nei movimenti."""
-    m = None if d["pagato"] else panoramica.pagamento(c, d)
-    data = d["pagato"] or (m and m["data"])
+    m = None if d["pagato"] and d["pagato_si"] else panoramica.pagamento(c, d)
+    data = m["data"] if m else d["pagato"] if d["pagato_si"] else None  # un pagamento solo programmato non è ancora avvenuto
     return int(data[:4]) if data else None
 
 
@@ -172,7 +172,7 @@ def dossier(c, anno, vede=lambda d: True, altri=False):
             continue
         pagato = anno_pagato(c, d)
         if pagato is None and anno in anni_fiscali(d):
-            valutare[d["id"]] = dict(d) | {"perche": "Risulta pagata, ma manca la data: conta l'anno in cui è stata pagata." if d["pagato_si"] else "Conta l'anno in cui è stata pagata, ma il pagamento non si vede.", "anno_proposto": anno}
+            valutare[d["id"]] = dict(d) | {"perche": "Risulta pagata, ma manca la data: conta l'anno in cui è stata pagata." if d["pagato_si"] else f"Il pagamento è programmato per il {d['pagato'][8:]}.{d['pagato'][5:7]}.{d['pagato'][:4]}: conta l'anno in cui viene pagata." if d["pagato"] else "Conta l'anno in cui è stata pagata, ma il pagamento non si vede.", "anno_proposto": anno}
         elif pagato and pagato not in anni_fiscali(d) and anno in (pagato, *anni_fiscali(d)):
             valutare[d["id"]] = dict(d) | {"perche": f"Risulta pagata nel {pagato}: conta per quell'anno.", "anno_proposto": pagato}
     for d in c.execute("""SELECT * FROM documento WHERE stato='archiviato' AND fiscale_mano=0

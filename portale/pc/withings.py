@@ -66,7 +66,7 @@ def _permesso(b):
 
 def entra(permesso):
     """Il gettone di oggi. Ogni volta cambia anche il permesso lungo: si salva subito, prima di usarlo."""
-    app, lungo = segreti_windows.leggi(QUI.app), segreti_windows.leggi(permesso)
+    app, lungo = QUI.codici(permesso), segreti_windows.leggi(permesso)
     if not app or not lungo:
         raise Fermo("Withings non è collegato su questo PC")
     chi, nuovo, breve = _permesso(chiedi(GETTONE, "requesttoken", {"grant_type": "refresh_token", "client_id": app[0], "client_secret": app[1], "refresh_token": lungo[1]}))

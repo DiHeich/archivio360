@@ -284,7 +284,7 @@ def test_autorizzazione_solo_con_il_segno_giusto():
 
 def test_collega_dall_inizio(cloud, pc, c, monkeypatch, capsys):
     cloud["chiavi"].clear()
-    risposte = iter(["id-finto", "2"])
+    risposte = iter(["2", "id-finto"])
     monkeypatch.setattr("builtins.input", lambda _: next(risposte))
     monkeypatch.setattr(letture_corpo.getpass, "getpass", lambda _: "segreto-finto")
     monkeypatch.setattr(letture_corpo.comune, "portale", lambda: pc)
@@ -309,7 +309,7 @@ def finestra(cloud, pc, monkeypatch):
     monkeypatch.setattr(letture_corpo.autorizza, "codice", lambda *a, **k: "codice-finto")
 
     def apri(numero, chi, *altre):
-        risposte = iter(["", str(numero), *altre])
+        risposte = iter([str(numero), "", *altre])
         monkeypatch.setattr("builtins.input", lambda _: next(risposte))
         cloud["chi"] = chi
         withings.collega()

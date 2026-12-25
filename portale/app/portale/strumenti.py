@@ -16,7 +16,7 @@ def scheda(d):
     s = {"id": d["id"], "titolo": d["titolo"], "data": d["data"], "mittente": d["mittente"], "tipo": d["tipo"], "area": d["area"],
          "categoria": d["categoria"], "importo": None if d["importo_cent"] is None else d["importo_cent"] / 100, "valuta": d["valuta"],
          "scadenza": d["scadenza"], "anno_riferimento": d["anno_riferimento"], "riassunto": d["riassunto"], "parole_chiave": json.loads(d["parole"]),
-         "persone": json.loads(d["persone"]), "animali": json.loads(d["animali"]), "pagata": True if d["pagato_si"] else None, "pagata_il": d["pagato"], **({} if d["pagato_cent"] is None else {"importo_pagato": d["pagato_cent"] / 100}), "anni_fiscali": anni_fiscali(d) if d["fiscale"] else []}
+         "persone": json.loads(d["persone"]), "animali": json.loads(d["animali"]), "pagata": True if d["pagato_si"] else None, "pagata_il": d["pagato"] if d["pagato_si"] else None, **({"pagamento_programmato_il": d["pagato"]} if d["pagato"] and not d["pagato_si"] else {}), **({} if d["pagato_cent"] is None else {"importo_pagato": d["pagato_cent"] / 100}), "anni_fiscali": anni_fiscali(d) if d["fiscale"] else []}
     if d["quota_cent"] is not None or d["paga_altro"] or d["divisa"]:
         s |= {"spesa_in_comune": {"la_mia_parte": None if d["quota_cent"] is None else d["quota_cent"] / 100, "fattura_pagata_da_altri": bool(d["paga_altro"])}
               | ({"fattura_pagata_da": d["paga_nome"]} if d["paga_nome"] else {})}
@@ -162,7 +162,7 @@ def fatture_da_pagare(s):
     docs = [d for d in s.visibili(f"tipo IN ({','.join('?' * len(panoramica.DA_PAGARE))}) AND pagato_si=0 AND scadenza >= ?", (*panoramica.DA_PAGARE, (oggi - timedelta(days=365)).isoformat()))
             if panoramica.da_pagare(s.c, d)]
     s.nota(esito=f"{len(docs)} fatture")
-    return {"nota": "Fatture con una scadenza che non risultano pagate. Potrebbero essere state pagate con un conto non caricato nel portale: per toglierle il proprietario preme Pagata nella pagina Scadenze.",
+    return {"nota": "Fatture con una scadenza che non risultano pagate. Quelle con pagamento_programmato_il hanno già un giorno di pagamento deciso. Potrebbero essere state pagate con un conto non caricato nel portale: per toglierle il proprietario preme Pagata nella pagina Scadenze.",
             "fatture": [scheda(d) | {"giorni_alla_scadenza": (date.fromisoformat(d["scadenza"]) - oggi).days} for d in sorted(docs, key=lambda d: d["scadenza"])]}
 
 

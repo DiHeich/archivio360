@@ -42,7 +42,7 @@ def pagamento(c, d):
         return None
     for g in _gruppi(c, d):
         fine = max(_piu(x["scadenza"] or x["data"], 60) for x in g)
-        segnata = next((x["pagato"] for x in g if x["pagato"]), None)
+        segnata = next((x["pagato"] for x in g if x["pagato"] and x["pagato_si"]), None)  # un giorno solo programmato non dice ancora niente
         # Se la data del pagamento è già scritta, il suo movimento è quello di quei giorni.
         va = lambda m: abs((date.fromisoformat(m["data"]) - date.fromisoformat(segnata)).days) <= 7 if segnata else g[0]["data"] <= m["data"] <= fine
         trovato = next((m for m in liberi if va(m)), None)
@@ -60,6 +60,32 @@ def _piu(giorno, giorni):
         return giorno
 
 
+def giorno_pagamento(v):
+    """La data del pagamento scritta dall'utente. Nel futuro è un pagamento programmato, al massimo fra due anni: più in là è di solito un errore."""
+    try:
+        g = date.fromisoformat(v)
+    except ValueError:
+        raise Rifiutato("La data del pagamento non è valida") from None
+    if g > date.today() + timedelta(days=730):
+        raise Rifiutato("La data del pagamento è troppo lontana: si può programmare fino a due anni da oggi")
+    return g.isoformat()
+
+
+def programmata(c, d):
+    """Il giorno in cui questa fattura, o un suo sollecito, sarà pagata, se è programmato."""
+    return next((x["pagato"] for x in (d, *stessa_fattura(c, d)) if x["pagato"] and not x["pagato_si"]), None)
+
+
+def segna_arrivate(c):
+    """Arrivato il giorno programmato, la fattura è pagata."""
+    oggi = date.today().isoformat()
+    if arrivate := [r[0] for r in c.execute("SELECT id FROM documento WHERE pagato_si=0 AND pagato<=?", (oggi,))]:
+        with db.transazione(c):
+            for id_ in arrivate:
+                if c.execute("UPDATE documento SET pagato_si=1 WHERE id=? AND pagato_si=0 AND pagato<=?", (id_, oggi)).rowcount:
+                    db.annota(c, "Portale", "pagata nel giorno programmato", id_)
+
+
 def da_pagare(c, d):
     """Vero se questa fattura aspetta ancora il pagamento. Di una fattura con i solleciti vale solo l'ultimo che ha una scadenza."""
     if d["tipo"] not in DA_PAGARE:
@@ -71,21 +97,23 @@ def da_pagare(c, d):
 
 
 def agenda(c, oggi=None, giorni=None, indietro=30):
-    """Pagamenti, scadenze e disdette in ordine di data. Le fatture già pagate non compaiono. Senza «giorni» vale l'anticipo scelto nelle impostazioni."""
+    """Pagamenti, scadenze e disdette in ordine di data. Le fatture già pagate non compaiono, quelle programmate stanno nel giorno del pagamento. Senza «giorni» vale l'anticipo scelto nelle impostazioni."""
     giorni = giorni or int(impostazioni.leggi(c, "anticipo"))
     oggi = oggi or date.today()
     da, a = (oggi - timedelta(days=indietro)).isoformat(), (oggi + timedelta(days=giorni)).isoformat()
     esito = []
     polizze = {r[0] for r in c.execute("SELECT documento FROM fisso_documento f JOIN fisso x ON x.id=f.fisso WHERE x.stato='attivo'")}
-    for d in c.execute("SELECT * FROM documento WHERE stato IN ('archiviato','mancante') AND scadenza BETWEEN ? AND CASE WHEN categoria='Ipoteca' THEN ? ELSE ? END ORDER BY scadenza", (da, (oggi + timedelta(days=max(giorni, int(impostazioni.leggi(c, "anticipo_ipoteca"))))).isoformat(), a)).fetchall():
+    for d in c.execute("SELECT * FROM documento WHERE stato IN ('archiviato','mancante') AND (tipo IN ('Fattura','Richiamo') AND pagato_si=0 AND pagato IS NOT NULL OR scadenza BETWEEN ? AND CASE WHEN categoria='Ipoteca' THEN ? ELSE ? END) ORDER BY scadenza", (da, (oggi + timedelta(days=max(giorni, int(impostazioni.leggi(c, "anticipo_ipoteca"))))).isoformat(), a)).fetchall():
         paga = d["tipo"] in DA_PAGARE
         if not da_pagare(c, d) if paga else d["pagato_si"] or d["id"] in polizze:
             continue
+        if (il := programmata(c, d) if paga else None) and il > a:
+            continue
         if not paga and d["scadenza"] < oggi.isoformat() and d["area"] not in ("Persona e famiglia", "Animali"):
             continue
-        esito.append({"data": d["scadenza"], "genere": "Da pagare" if paga else "Scade", "titolo": d["titolo"], "chi": d["mittente"], "dove": f"/documento/{d['id']}",
+        esito.append({"data": il or d["scadenza"], "genere": "Pagamento programmato" if il else "Da pagare" if paga else "Scade", "titolo": d["titolo"], "chi": d["mittente"], "dove": f"/documento/{d['id']}",
                       "importo": d["importo_cent"] if paga else None, "valuta": d["valuta"], "documento": d["id"] if paga else None, "persone": persone.di(d), "nomina": True,
-                      "nota": f"La data viene dall'offerta{' del ' + d['data'][:4] if d['data'] else ''}: controllala sul contratto." if d["tipo"] == "Offerta" else "", "parte": costi.mio(d) if paga and d["quota_cent"] is not None else None})
+                      "nota": f"La data viene dall'offerta{' del ' + d['data'][:4] if d['data'] else ''}: controllala sul contratto." if d["tipo"] == "Offerta" else "Il pagamento è dopo la scadenza." if il and d["scadenza"] and il > d["scadenza"] else "", "parte": costi.mio(d) if paga and d["quota_cent"] is not None else None})
     fissi.chiudi_disdette(c, oggi)
     quote = fissi.parti(c)
     for r in c.execute("SELECT * FROM fisso WHERE stato='attivo' AND (rinnovo IS NOT NULL OR fine IS NOT NULL)").fetchall():

@@ -158,6 +158,7 @@ def crea(sessione=None, chiave_pc=None, paperless=None, sottofondo=True, percors
     def conn():
         c = db.apri(percorso_db)
         try:
+            panoramica.segna_arrivate(c)
             yield c
         finally:
             c.close()
@@ -428,7 +429,7 @@ def crea(sessione=None, chiave_pc=None, paperless=None, sottofondo=True, percors
     def documento(request: Request, id_: str, c: C):
         d = preso(c, id_)
         anno_f = d["anno_fiscale"] or d["anno_riferimento"] or (int(d["data"][:4]) if d["data"] else date.today().year - 1)
-        return pagina(request, "documento", d=d, oggi=date.today().isoformat(), bolletta_intera=casa.ancora_intere(c).get(id_), componenti=[f for f in famiglia.famiglia(c) if not f.get("archiviato") or f["nome"] in json.loads(d["persone"])], nomi=json.loads(d["persone"]), bestie=[a for a in famiglia.animali(c) if not a.get("archiviato") or a["nome"] in json.loads(d["animali"])], sue=json.loads(d["animali"]), manca_parte=costi.senza_parte(d), solleciti=solleciti.di_fattura(c, d), gemello=c.execute("SELECT id, titolo FROM documento WHERE id=? AND stato IN ('archiviato','mancante')", (d["doppione_di"],)).fetchone() if not d["doppione_scelto"] else None, anno_f=anno_f, voci=imposte.regole(c, anno_f)["voci"], da_pagare=d["tipo"] in panoramica.DA_PAGARE and d["importo_cent"] is not None,
+        return pagina(request, "documento", d=d, oggi=date.today().isoformat(), programmata=panoramica.programmata(c, d), bolletta_intera=casa.ancora_intere(c).get(id_), componenti=[f for f in famiglia.famiglia(c) if not f.get("archiviato") or f["nome"] in json.loads(d["persone"])], nomi=json.loads(d["persone"]), bestie=[a for a in famiglia.animali(c) if not a.get("archiviato") or a["nome"] in json.loads(d["animali"])], sue=json.loads(d["animali"]), manca_parte=costi.senza_parte(d), solleciti=solleciti.di_fattura(c, d), gemello=c.execute("SELECT id, titolo FROM documento WHERE id=? AND stato IN ('archiviato','mancante')", (d["doppione_di"],)).fetchone() if not d["doppione_scelto"] else None, anno_f=anno_f, voci=imposte.regole(c, anno_f)["voci"], da_pagare=d["tipo"] in panoramica.DA_PAGARE and d["importo_cent"] is not None,
                       movimenti_suoi=acquisti.di(c, id_), rimborsi=rimborsi.di(c, id_), movimento=panoramica.pagamento(c, d) if d["tipo"] in panoramica.DA_PAGARE else None,
                       fisse=c.execute("SELECT x.* FROM fisso x JOIN fisso_documento f ON f.fisso=x.id WHERE f.documento=? AND x.stato<>'eliminato'", (id_,)).fetchall(), valori=c.execute("SELECT * FROM valore WHERE documento=? AND stato<>'scartato' ORDER BY nome", (id_,)).fetchall(),
                       richiesta=c.execute("SELECT * FROM richiesta WHERE documento=? AND stato='aperta'", (id_,)).fetchone())
@@ -507,19 +508,15 @@ def crea(sessione=None, chiave_pc=None, paperless=None, sottofondo=True, percors
             if scelta not in ("no", "senza", "oggi") and not quando:  # mai la data di oggi da sola: decide l'anno delle imposte
                 partenza = urlsplit(prima)
                 request.state.ritorno = request.state.ritorno or (ritorno.valido(f"{partenza.path}?{partenza.query}") if qui == prima else "")
-                return torna(request, f"/documento/{id_}#pagamento", "Scrivi quando l'hai pagata. Se non lo sai, scegli «Non ricordo la data».")
-            try:
-                giorno_ = date.today().isoformat() if scelta == "oggi" or not quando else date.fromisoformat(quando).isoformat()
-            except ValueError:
-                raise Rifiutato("La data del pagamento non è valida") from None
-            if giorno_ > date.today().isoformat():
-                raise Rifiutato("La data del pagamento è nel futuro")
+                return torna(request, f"/documento/{id_}#pagamento", "Scrivi quando l'hai pagata, o quando sarà pagata. Se non lo sai, scegli «Non ricordo la data».")
+            giorno_ = date.today().isoformat() if scelta == "oggi" or not quando else panoramica.giorno_pagamento(quando)
+            dopo = scelta not in ("no", "senza") and giorno_ > date.today().isoformat()  # programmata: fino a quel giorno resta da pagare
             insieme = ", insieme alla fattura e ai solleciti collegati" if (altri := [y for y in panoramica.stessa_fattura(c, d) if scelta == "no" or y["importo_cent"] <= (d["importo_cent"] or 0)]) else ""  # pagata la fattura, le spese di un sollecito restano fuori
             for x in [id_, *(y["id"] for y in altri)]:
-                c.execute("UPDATE documento SET pagato=?, pagato_si=?, pagato_mano=1 WHERE id=?", (None if scelta in ("no", "senza") else giorno_, int(scelta != "no"), x))
+                c.execute("UPDATE documento SET pagato=?, pagato_si=?, pagato_mano=1 WHERE id=?", (None if scelta in ("no", "senza") else giorno_, int(scelta != "no" and not dopo), x))
             if scelta == "no":  # con il pagamento cade anche la cifra pagata, e la domanda torna
                 c.execute("UPDATE documento SET pagato_cent=NULL, costo=NULL WHERE id=? AND pagato_cent IS NOT NULL", (id_,))
-            detto = f"Segnata come da pagare{insieme}." if scelta == "no" else f"Segnata come pagata{insieme}, senza data." if scelta == "senza" else f"Segnata come pagata il {giorno(giorno_)}{insieme}."
+            detto = f"Segnata come da pagare{insieme}." if scelta == "no" else f"Segnata come pagata{insieme}, senza data." if scelta == "senza" else f"Pagamento programmato per il {giorno(giorno_)}{insieme}. Quel giorno passa da sola a pagata." if dopo else f"Segnata come pagata il {giorno(giorno_)}{insieme}."
         else:
             raise HTTPException(404)
         if azione in REGISTRATE:

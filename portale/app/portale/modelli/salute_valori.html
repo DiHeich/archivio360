@@ -1,0 +1,29 @@
+{% macro filtro(k, titolo, tutti) %}
+<label>{{ titolo }}<select name="{{ k }}"><option value="">{{ tutti }}</option>
+{% for valore, testo in opzioni[k].items() %}<option value="{{ valore }}"{% if f[k] == valore %} selected{% endif %}>{{ testo }}</option>{% endfor %}</select></label>
+{% endmacro %}
+{% set altri = dict(da=f.da, a=f.a, gruppo=f.gruppo, misura=f.misura, controllo=f.controllo) %}
+<section id="valori">
+<form class="selezione" method="get" action="/salute"><input type="hidden" name="sezione" value="valori"><input type="hidden" name="persona" value="{{ persona }}"><input type="hidden" name="stato" value="{{ f.stato }}">
+{{ filtro("da", "Dal", "Inizio") }}{{ filtro("a", "Al", "Oggi") }}{{ filtro("gruppo", "Gruppo", "Tutti") }}{{ filtro("misura", "Esame", "Tutti") }}{% if opzioni.controllo %}{{ filtro("controllo", "Controllo", "Tutti") }}{% endif %}
+<button>Filtra</button></form>
+<nav class="stati" aria-label="Come sono i risultati"><a href="{{ via("valori", **altri) }}"{% if not f.stato %} aria-current="page"{% endif %}>Tutti <span>{{ scelte }}</span></a>{% for k, nome in stati.items() %}{% if quanti[k] or f.stato == k %}<a href="{{ via("valori", stato=k, **altri) }}"{% if f.stato == k %} aria-current="page"{% endif %}>{{ segno(k) }}{{ nome }} <span>{{ quanti[k] }}</span></a>{% endif %}{% endfor %}</nav>
+{% if righe %}
+<div class="capo"><h2>{% if singolo %}{{ righe[0].nome }}{% else %}{{ righe | length }} {{ "risultato" if righe | length == 1 else "risultati" }} nel tempo{% endif %}</h2>{% if f.values() | select | list %}<a href="{{ via("valori") }}">Togli i filtri</a>{% endif %}</div>
+{% if gruppi %}<div class="tempo{% if singolo %} uno{% endif %}" tabindex="0" role="region" aria-label="Tutti i risultati nel tempo">
+<div class="riga-esame anni"><span></span><div>{% for a, x in asse %}<svg x="0" width="100%" height="24"><text class="et" x="{{ "%.2f" | format(1.5 + x * 0.97) }}%" y="16">{{ a }}</text></svg>{% endfor %}</div><span class="chi">Ultimo</span></div>
+{% for gruppo, linee in gruppi.items() %}{% if not singolo %}<h3>{{ gruppo }}</h3>{% endif %}
+{% for k, voci, svg in linee %}{% set u = voci[-1] %}<div class="riga-esame"><a class="nome" href="{{ via("valori", misura=u.misura) }}">{{ k[0] }}{% if k[1] %} <small>{{ k[1] }}</small>{% endif %}</a>{{ svg }}<a class="ultimo" href="/documento/{{ u.documento }}">{{ u.valore if u.valore is string else u.valore | numero }}<small>{{ u.data[:4] }}</small></a></div>{% endfor %}{% endfor %}
+{% if vicini %}<h3>Da bilancia, sensori e orologi, medie di ogni mese</h3>{% for t, u, valore, svg in vicini %}<div class="riga-esame"><a class="nome" href="{{ via("corpo") }}">{{ t[0] }} <small>{{ t[1] }}</small></a>{{ svg }}<a class="ultimo" href="{{ via("corpo") }}">{{ valore }}<small>{{ u.data[:4] }}</small></a></div>{% endfor %}{% endif %}</div>{% endif %}
+{% if senza_data %}<p class="aiuto">Senza data: {% for r in senza_data %}<a href="/documento/{{ r.documento }}">{{ r.nome }}, {{ r.valore if r.valore is string else r.valore | numero }}</a>{{ "; " if not loop.last else "." }}{% endfor %}</p>{% endif %}
+<p class="aiuto">{% if singolo %}La fascia è l’intervallo del laboratorio{% else %}Ogni riga ha la sua scala: l’altezza dei punti si confronta solo dentro la riga. La fascia è l’intervallo del laboratorio{% endif %}, tratteggiata se è una soglia indicativa presa da una fonte pubblica. Il portale non dà diagnosi: per i dubbi chiedi al medico.</p>
+<div id="lettura-punto" hidden><span></span> <a class="tasto piano">Apri documento</a><button class="piano" type="button">Chiudi</button></div>
+<details class="tabella-valori" id="tabella-valori"><summary>Gli stessi risultati in tabella</summary>
+<table><thead><tr><th>Esame e documento</th><th>Data</th><th>Risultato</th><th>Limiti</th><th>Situazione</th></tr></thead>
+<tbody>{% for r in righe | reverse %}<tr>
+<td>{{ r.nome }}<a class="chi" href="/documento/{{ r.documento }}">{{ r.titolo }}</a></td>
+<td>{{ r.data | giorno if r.data else "Senza data" }}</td><td>{% if r.valore is string %}{{ r.valore }}{% else %}{{ r.valore | numero }} {{ r.unita or "(unità non scritta)" }}{% if r.dedotta %}<span class="chi">Unità dedotta</span>{% endif %}{% if r.foglio %}<span class="chi">Sul foglio {{ r.foglio }}</span>{% endif %}{% endif %}</td>
+<td>{% if r.segno != "parole" or r.protezione is not none %}{{ r.descrizione }}{% endif %}{% if r.origine == "indicativa" and r.limiti.indirizzo.startswith("https://") %} <a href="{{ r.limiti.indirizzo }}" rel="noreferrer">Fonte</a>{% endif %}</td><td>{{ stati[r.segno] }}{% if r.controllo == "claude" %}<span class="chi">Verificato da Claude</span>{% endif %}{% for d in r.dubbi or () %}<span class="chi">Dubbio: {{ d }}</span>{% endfor %}</td>
+</tr>{% endfor %}</tbody></table></details>
+{% else %}<p class="vuoto">{{ "Nessun risultato con questi filtri." if totale else "Ancora nessun valore nei documenti." }}</p>{% endif %}
+</section>

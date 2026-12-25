@@ -1,0 +1,30 @@
+{
+	admin off
+	auto_https off
+}
+# Paperless: niente ingresso con password, solo Pocket ID.
+:8410 {
+	@password path /admin /admin/* /api/token /api/token/* /accounts/signup* /accounts/password/*
+	respond @password 404
+	@modulo {
+		method POST
+		path /accounts/login*
+	}
+	respond @modulo 404
+	request_header -Authorization
+	reverse_proxy paperless:8000
+}
+:8411 {
+	handle /mcp* {
+		reverse_proxy mcp:8000
+	}
+	handle {
+		request_body {
+			max_size 300MB
+		}
+		reverse_proxy portale:8000
+	}
+}
+:8412 {
+	reverse_proxy pocketid:1411
+}

@@ -1,0 +1,184 @@
+# Portale Archivio360. Prova sul PC; le porte rispondono solo su 127.0.0.1.
+name: archivio360
+services:
+  db:
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    mem_limit: 512m
+    environment: {POSTGRES_DB: paperless, POSTGRES_USER: paperless, POSTGRES_PASSWORD_FILE: /run/secrets/db_password}
+    secrets: [db_password]
+    volumes: [db:/var/lib/postgresql/data]
+    networks: [interna]
+    restart: unless-stopped
+    healthcheck: {test: [CMD-SHELL, "pg_isready -U paperless"], interval: 5s, retries: 20}
+  valkey:
+    image: valkey/valkey:8-alpine@sha256:bed06242130285d540e3ab29a3a4128b72a05aeef0753d89320d5c1bd9a3998f
+    mem_limit: 128m
+    command: [valkey-server, --save, "", --appendonly, "no", --maxmemory, 64mb]
+    networks: [interna]
+    restart: unless-stopped
+  paperless:
+    image: ghcr.io/paperless-ngx/paperless-ngx:3.6.3
+    mem_limit: 3g
+    depends_on: {db: {condition: service_healthy}, valkey: {condition: service_started}}
+    environment:
+      PAPERLESS_REDIS: redis://valkey:6379
+      PAPERLESS_DBENGINE: postgresql
+      PAPERLESS_DBHOST: db
+      PAPERLESS_DBNAME: paperless
+      PAPERLESS_DBUSER: paperless
+      PAPERLESS_DBPASS_FILE: /run/secrets/db_password
+      PAPERLESS_SECRET_KEY_FILE: /run/secrets/paperless_secret
+      PAPERLESS_ADMIN_USER: amministratore
+      PAPERLESS_ADMIN_PASSWORD_FILE: /run/secrets/paperless_admin_password
+      PAPERLESS_URL: ${PAPERLESS_PUBBLICO:-http://documenti.localhost:8410}
+      PAPERLESS_ACCOUNT_DEFAULT_HTTP_PROTOCOL: ${PROTOCOLLO:-http}
+      PAPERLESS_ALLOWED_HOSTS: ${PAPERLESS_OSPITE:-documenti.localhost},paperless
+      PAPERLESS_APPS: allauth.socialaccount.providers.openid_connect
+      PAPERLESS_SOCIALACCOUNT_PROVIDERS_FILE: /run/secrets/paperless_oidc
+      PAPERLESS_ACCOUNT_ALLOW_SIGNUPS: "false"
+      # Vero solo per il primo ingresso del proprietario (avvia.sh --invito): dopo, chi non è già registrato resta fuori.
+      PAPERLESS_SOCIALACCOUNT_ALLOW_SIGNUPS: ${PAPERLESS_PRIMO_INGRESSO:-false}
+      PAPERLESS_SOCIAL_AUTO_SIGNUP: "true"
+      PAPERLESS_SOCIAL_ACCOUNT_DEFAULT_GROUPS: proprietari
+      PAPERLESS_DISABLE_REGULAR_LOGIN: "true"
+      PAPERLESS_REDIRECT_LOGIN_TO_SSO: "true"
+      PAPERLESS_TIME_ZONE: Europe/Zurich
+      PAPERLESS_OCR_LANGUAGE: ita
+      PAPERLESS_OCR_MODE: "off"
+      PAPERLESS_TASK_WORKERS: "4"
+      PAPERLESS_THREADS_PER_WORKER: "1"
+      PAPERLESS_WEBSERVER_WORKERS: "3"
+      PAPERLESS_COOKIE_PREFIX: paperless_
+    secrets: [db_password, paperless_secret, paperless_admin_password, paperless_oidc]
+    volumes: [paperless_dati:/usr/src/paperless/data, paperless_media:/usr/src/paperless/media]
+    networks: [interna]
+    restart: unless-stopped
+  pocketid:
+    image: ghcr.io/pocket-id/pocket-id:v3.3.0
+    mem_limit: 256m
+    environment:
+      APP_URL: ${OIDC_INDIRIZZO:-http://chiave.localhost:8412}
+      TRUST_PROXY: "true"
+      ENCRYPTION_KEY_FILE: /run/secrets/pocketid_cifratura
+      ANALYTICS_DISABLED: "true"
+    secrets: [pocketid_cifratura]
+    volumes: [pocketid:/app/data]
+    networks: [interna]
+    restart: unless-stopped
+  portale: &portale
+    build: {context: ../app, dockerfile: ../deploy/Dockerfile}
+    image: archivio360:prova
+    mem_limit: 1g  # i file caricati passano dalla memoria
+    environment: &ambiente
+      TZ: Europe/Zurich  # la data di un pagamento decide l'anno fiscale
+      PORTALE_PUBBLICO: ${PORTALE_PUBBLICO:-http://portale.localhost:8411}
+      PAPERLESS_PUBBLICO: ${PAPERLESS_PUBBLICO:-http://documenti.localhost:8410}
+      OIDC_INDIRIZZO: ${OIDC_INDIRIZZO:-http://chiave.localhost:8412}
+      OIDC_INTERNO: http://pocketid:1411
+      OIDC_UTENTE: ${OIDC_UTENTE:-proprietario}
+      CASA_VETRINA: ${CASA_VETRINA:-}  # /vetrina quando il sito per l'altro appartamento è acceso
+      CASA_OSPITE: ${CASA_OSPITE:-}  # /ospite
+      CASA_PUBBLICO: ${CASA_PUBBLICO:-http://casa.localhost:8413}
+    secrets: [gettone_portale, sessione, chiave_pc, oidc_portale_id, oidc_portale_segreto]
+    volumes: [portale:/dati, casa_vetrina:/vetrina, casa_ospite:/ospite:ro]
+    networks: [interna]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+  mcp:
+    <<: *portale
+    command: [uvicorn, --factory, "portale.mcp_server:crea", --host, 0.0.0.0, --port, "8000", --no-access-log]
+    secrets: [gettone_agente, gettone_agente_medico]
+    volumes: [portale:/dati]
+  caddy:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    mem_limit: 128m
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro"]
+    networks:
+      interna: {aliases: [chiave.localhost]}
+      ingresso: {}
+    ports: ["127.0.0.1:8410:8410", "127.0.0.1:8411:8411", "127.0.0.1:8412:8412", "[::1]:8410:8410", "[::1]:8411:8411", "[::1]:8412:8412"]
+    restart: unless-stopped
+  # Le spese della casa per chi abita nell'altro appartamento. Reti e volumi suoi: da qui non si raggiunge nessun altro servizio.
+  # Resta spento finché non si avvia con --profile ospite.
+  ospite:
+    profiles: [ospite]
+    build: {context: ../app, dockerfile: ../deploy/Dockerfile.ospite}
+    image: archivio360-ospite:prova
+    mem_limit: 256m
+    pids_limit: 100
+    environment: {TZ: Europe/Zurich, CASA_PUBBLICO: "${CASA_PUBBLICO:-http://casa.localhost:8413}"}
+    volumes: [casa_vetrina:/vetrina:ro, casa_ospite:/ospite]
+    networks: [ospite_interna]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+  ospite_porta:
+    profiles: [ospite]
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    mem_limit: 64m
+    environment: {CASA_PUBBLICO: "${CASA_PUBBLICO:-}", CASA_RETE: "${CASA_RETE:-127.0.0.1}"}
+    volumes: ["./${CASA_CADDY:-Caddyfile.ospite}:/etc/caddy/Caddyfile:ro", "casa_certificati:/data"]
+    networks: [ospite_interna, ospite_ingresso]
+    ports: ["${CASA_RETE:-127.0.0.1}:8413:8413"]  # solo questo PC, finché CASA_RETE non è il suo indirizzo nella rete di casa
+    restart: unless-stopped
+  copie:
+    build: {context: ., dockerfile: Dockerfile.copie}
+    mem_limit: 1g
+    image: archivio360-copie:prova
+    environment: {TZ: Europe/Zurich, RESTIC_REPOSITORY: /copie, RESTIC_PASSWORD_FILE: /run/secrets/copie, RESTIC_CACHE_DIR: /tmp/restic}
+    secrets: [copie, db_password]
+    volumes:
+      - paperless_dati:/dati/paperless_dati:ro
+      - paperless_media:/dati/paperless_media:ro
+      - pocketid:/dati/pocketid:ro
+      - portale:/dati/portale:ro
+      - ../segreti:/segreti:ro
+      - ${ORIGINALI_CARTELLA:-../../scansione/originali}:/dati/originali:ro
+      - ${COPIE_CARTELLA:-../dati/copie}:/copie
+    networks: [interna]
+    read_only: true
+    tmpfs: [/tmp, /lavoro]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+  ripristino:
+    profiles: [ripristino]
+    image: archivio360-copie:prova
+    command: [ripristina]
+    environment: {RESTIC_REPOSITORY: /copie, RESTIC_PASSWORD_FILE: /run/secrets/copie, RESTIC_CACHE_DIR: /tmp/restic}
+    secrets: [copie, db_password]
+    volumes:
+      - paperless_dati:/nuovo/paperless_dati
+      - paperless_media:/nuovo/paperless_media
+      - pocketid:/nuovo/pocketid
+      - portale:/nuovo/portale
+      - ${ORIGINALI_CARTELLA:-../../scansione/originali}:/nuovo/originali
+      - ${COPIE_CARTELLA:-../dati/copie}:/copie:ro
+      - /lavoro  # su disco e non in memoria: qui passa tutto l'archivio
+    networks: [interna]
+    tmpfs: [/tmp]
+networks:
+  interna: {internal: true}
+  ingresso: {}
+  ospite_interna: {internal: true}
+  ospite_ingresso: {}
+volumes: {casa_certificati: {}, casa_vetrina: {}, casa_ospite: {}, db: {}, paperless_dati: {}, paperless_media: {}, pocketid: {}, portale: {}}
+secrets:
+  copie: {file: ../segreti/copie}
+  db_password: {file: ../segreti/db_password}
+  paperless_secret: {file: ../segreti/paperless_secret}
+  paperless_admin_password: {file: ../segreti/paperless_admin_password}
+  paperless_oidc: {file: ../segreti/paperless_oidc}
+  pocketid_cifratura: {file: ../segreti/pocketid_cifratura}
+  pocketid_api: {file: ../segreti/pocketid_api}
+  gettone_portale: {file: ../segreti/gettone_portale}
+  gettone_agente: {file: ../segreti/gettone_agente}
+  gettone_agente_medico: {file: ../segreti/gettone_agente_medico}
+  sessione: {file: ../segreti/sessione}
+  chiave_pc: {file: ../segreti/chiave_pc}
+  oidc_portale_id: {file: ../segreti/oidc_portale_id}
+  oidc_portale_segreto: {file: ../segreti/oidc_portale_segreto}

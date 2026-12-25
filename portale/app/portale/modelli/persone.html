@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% import "macro.html" as m with context %}
+{% block titolo %}Persone{% endblock %}
+{% block stile %}<link rel="stylesheet" href="/statici/pagine-soldi.css?11">{% endblock %}
+{% block corpo %}
+<h1>Persone</h1><p>La situazione di ognuno. Ogni numero apre la sua sezione, già divisa per quella persona.</p>
+{% for g in gruppi %}{% set q = "?persona=" ~ (g.chiave | urlencode) %}<section class="persona-riga"><h2>{{ g.nome }}</h2>
+<dl class="sintesi per-uno">
+<div><dt>Documenti</dt><dd><a href="/documenti{{ q }}"><strong>{{ g.documenti }}</strong></a></dd></div>
+<div><dt>Speso nel {{ anno }}</dt><dd><a href="/costi{{ q }}"><strong>{{ g.speso | soldi("CHF") }}</strong></a></dd></div>
+<div><dt>Spese fisse all'anno</dt><dd><a href="/fissi{{ q }}"><strong>{{ g.fisse | soldi("CHF") }}</strong></a></dd></div>
+<div><dt>Scadenze</dt><dd>{% if g.ritardo %}<a class="tardi" href="/scadenze{{ q }}">{{ g.ritardo }} in ritardo</a>{% endif %}{% if g.scadenze %}<a href="/scadenze{{ q }}">{{ g.scadenze[0].titolo }}</a><span class="chi">{{ g.scadenze[0].data | giorno }}</span>{% elif not g.ritardo %}<a href="/scadenze{{ q }}">Nessuna entro {{ anticipo }} giorni</a>{% endif %}</dd></div>
+{% if g.chiave != "altri" %}<div><dt>Imposte {{ anno - 1 }}</dt><dd><a href="/imposte{{ q }}&amp;anno={{ anno - 1 }}#raccolti"><strong>{{ g.fiscali }}</strong></a><span class="chi">{{ "documento raccolto" if g.fiscali == 1 else "documenti raccolti" }}</span></dd></div>{% endif %}
+{% if g.chiave not in ("comune", "altri") %}<div><dt>Salute</dt><dd><a href="/salute{{ q }}">{% if g.esami %}<strong{% if g.fuori %} class="tardi"{% endif %}>{{ g.fuori }}</strong>{% else %}Nessun esame{% endif %}</a>{% if g.esami %}<span class="chi">fuori intervallo su {{ g.esami }}</span>{% endif %}</dd></div>{% endif %}
+</dl></section>{% else %}<p class="vuoto">Indica chi c'è in famiglia: i documenti si dividono da soli.</p>{% endfor %}
+{% if gruppi %}<p class="aiuto">Un documento di più persone compare per ognuna. Le spese invece si contano una volta sola: quelle di più persone, o della casa, sono in «In comune». Quelle degli <a href="/animali">animali</a> stanno a parte, e quelle di altre persone non entrano nei totali della famiglia.</p>{% endif %}
+<p><a class="tasto piano" href="/impostazioni#persone">Cambia chi c'è in famiglia</a></p>
+{% endblock %}

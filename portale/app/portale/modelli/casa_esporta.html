@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; script-src 'sha256-{{ impronta }}'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Spese della casa, {{ giorno }}</title>
+<link rel="icon" href="{{ icona }}">
+<style>{{ stile }}</style>
+</head>
+<body class="ospite">
+<header class="testata"><span class="marchio"><img src="{{ icona }}" alt="" width="28" height="28"><span>Spese della casa</span></span><span class="chi">Dati del {{ giorno }}</span></header>
+<main id="corpo">{% for x in viste %}{{ x }}{% endfor %}</main>
+<div id="nota" role="tooltip" hidden></div>
+<script>{{ script }}</script>
+</body>
+</html>

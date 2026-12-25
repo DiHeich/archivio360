@@ -1,0 +1,3 @@
+{% extends "ospite_base.html" %}{% block titolo %}Accesso attivato, spese della casa{% endblock %}
+{% block corpo %}<div class="ingresso"><h1>Accesso attivato</h1><p>Salva questi codici di recupero in un posto sicuro. Servono per entrare se perdi il telefono. Ognuno vale una volta sola e <strong>non li vedrai più</strong>.</p>
+<ul class="scorte">{% for x in scorte %}<li><code>{{ x }}</code></li>{% endfor %}</ul><p>Per il primo ingresso aspetta che l'app mostri un codice nuovo.</p><p><a class="tasto" href="/entra">Li ho salvati, entra</a></p></div>{% endblock %}

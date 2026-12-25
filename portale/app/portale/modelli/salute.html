@@ -1,0 +1,81 @@
+{% extends "base.html" %}{% import "macro.html" as m with context %}
+{% macro nome_persona(p) %}{{ "Persona non indicata o più persone" if p == "comune" else p }}{% endmacro %}
+{% macro foglio(d, testo=none) %}<a href="/documento/{{ d.id }}">{{ testo or d.titolo }}</a>{% set nomi = d.persone | elenco %}{% if nomi | length > 1 %} <span class="chi">(documento di {{ nomi | join(" e ") }})</span>{% endif %}{% endmacro %}
+{% macro frasi(righe) %}<ul class="detti">{% for t, docs in righe %}<li><span>{{ t }}</span><span class="chi">{% for d in docs %}{{ foglio(d, d.data | giorno) }}{% if not loop.last %}, {% endif %}{% endfor %}</span></li>{% endfor %}</ul>{% endmacro %}
+{% macro anni_nastro(quale, altro) %}<nav class="nastro" aria-label="Anno">{% for a, n, h in nastro %}{% if n %}<a href="{{ via(quale, anno=a, **altro) }}"{% if a == anno %} aria-current="page"{% endif %} aria-label="{{ a }}: {{ n }}"><span>{{ n }}</span><svg width="100%" height="56"><rect x="15%" width="70%" rx="3" y="{{ 100 - h }}%" height="{{ h }}%"/></svg>{{ a }}</a>{% else %}<span><svg width="100%" height="56"></svg>{{ a }}</span>{% endif %}{% endfor %}<a class="tutti" href="{{ via(quale, anno="tutti", **altro) }}"{% if anno == "tutti" %} aria-current="page"{% endif %}>Tutti</a></nav>{% endmacro %}
+{% block titolo %}Salute: {{ sezioni[sezione] }}{% endblock %}
+{% block stile %}<link rel="stylesheet" href="/statici/pagine-persona.css?16"><script src="/statici/salute.js?3" defer></script>{% endblock %}
+{% block corpo %}<div class="p-salute">
+<div class="capo"><h1>Salute</h1>
+<nav class="chi-salute" aria-label="Di chi">{% for p in persone %}<a href="/salute?persona={{ p | urlencode }}&amp;sezione={{ sezione }}{% if esame %}&amp;esame={{ esame }}{% endif %}"{% if p == persona %} aria-current="page"{% endif %}>{{ nome_persona(p) }}{% if sezione == "confermare" %} ({{ code[p] }}){% endif %}</a>{% endfor %}</nav></div>
+<nav class="schede sezioni" aria-label="Cartella clinica">{% for k, nome in sezioni.items() %}<a href="{{ via(k) }}"{% if sezione == k %} aria-current="page"{% elif sezione == "riepilogo" and k in ("valori","confermare","immagini") %} id="{{ k }}" data-vecchia{% endif %}>{{ nome }}{% if k == "confermare" and attesa %} ({{ attesa }}){% endif %}</a>{% endfor %}</nav>
+{% if sezione == "riepilogo" %}
+{% if quadro %}{% include "salute_quadro.html" %}{% endif %}
+<section id="riepilogo">
+<div class="numeri-salute">
+<a href="{{ via('documenti') }}"><strong>{{ documenti | length }}</strong>Documenti</a>
+<a href="{{ via('valori') }}"><strong>{{ numeri }}</strong>Misure numeriche</a>
+<a href="{{ via('valori', stato='parole') }}"><strong>{{ parole }}</strong>Risultati a parole</a>
+<a href="{{ via('confermare') }}" aria-label="{{ attesa }} {{ "valore" if attesa == 1 else "valori" }} da confermare"><strong>{{ attesa }}</strong>Da confermare</a>
+</div>
+{% if da_leggere %}<p class="aiuto">{{ da_leggere }} {{ "documento aspetta" if da_leggere == 1 else "documenti aspettano" }} la lettura{% if claude %} di Claude{% endif %}. I risultati possono essere incompleti.</p>{% endif %}
+{% if quadro %}<details><summary>Documenti per anno, ultimi valori e visite</summary>{% endif %}
+<div class="quadro-salute">
+<div><h2>Documenti per anno</h2>
+{% if tempo %}{{ tempo }}{% if documenti | rejectattr("data") | list %}<a class="chi" href="{{ via('documenti', anno='Senza data') }}">Anche documenti senza data</a>{% endif %}
+{% else %}<p class="aiuto">Nessun documento con data.</p>{% endif %}</div>
+<div><h2>Ultimi valori confermati</h2>
+{% if recenti %}<p><a class="{{ 'fuori-norma' if anomalie else '' }}" href="{{ via('valori', stato='fuori') }}">{{ anomalie | length }} fuori intervallo</a> su {{ recenti | length }} {{ 'esame' if recenti | length == 1 else 'esami' }}, guardando l’ultimo valore di ognuno. {{ senza }} senza intervallo del laboratorio.</p>
+{% for r in anomalie[:4] %}<a class="voce-salute" href="/documento/{{ r.documento }}"><span>{{ r.nome }}<small>{{ r.data | giorno }}</small></span><strong>{{ r.valore | numero }} {{ r.unita }}</strong></a>{% endfor %}
+{% if anomalie | length > 4 %}<details><summary>Altri {{ anomalie | length - 4 }}</summary>{% for r in anomalie[4:] %}<a class="voce-salute" href="/documento/{{ r.documento }}">{{ r.nome }}, {{ r.valore | numero }} {{ r.unita }}, {{ r.data | giorno }}</a>{% endfor %}</details>{% endif %}
+{% else %}<p class="aiuto">Ancora nessun valore confermato.</p>{% endif %}
+{% if dubbi %}<a class="voce-salute" href="{{ via('cure') }}#dubbi">{{ dubbi }} {{ "dubbio" if dubbi == 1 else "dubbi" }} di lettura</a>{% endif %}</div>
+</div>
+<div class="capo"><h2>Ultime visite e referti</h2><a href="{{ via('documenti') }}">Tutti i documenti</a></div>
+<div class="visite">{% for d in visite %}<a class="voce-salute" href="/documento/{{ d.id }}"><span>{{ d.titolo }}<small>{{ d.data | giorno }}{% if d.mittente %}, {{ d.mittente }}{% endif %}</small></span></a>{% else %}<p class="aiuto">Nessuna visita registrata.</p>{% endfor %}</div>
+{% if quadro %}</details>{% endif %}
+</section>
+{% elif sezione == "valori" %}{% include "salute_valori.html" %}
+{% elif sezione == "corpo" %}{% include "salute_corpo.html" %}
+{% elif sezione == "immagini" %}
+<section id="immagini"><h2>Esami per immagini</h2>
+<nav class="categorie" aria-label="Tipo di esame"><a href="{{ via('immagini') }}"{% if not esame %} aria-current="page"{% endif %}>Tutti ({{ con_immagini }})</a>{% for k, nome in esami.items() %}<a href="{{ via('immagini', esame=k) }}"{% if k == esame %} aria-current="page"{% endif %}>{{ nome }} ({{ quanti_esami[k] }})</a>{% endfor %}</nav>
+{% if not con_immagini or (esame and not quanti_esami[esame]) %}<p class="vuoto">Nessun documento in archivio contiene o nomina questo tipo di esame.</p>
+{% elif not immagini.immagini and not immagini.referto %}<p><strong>Solo citazioni.</strong> I documenti ne parlano soltanto.</p>
+{% elif not immagini.immagini %}<p>In archivio non ci sono le immagini, solo i referti{% if immagini.citata %} e documenti che ne parlano{% endif %}.</p>{% endif %}
+{% if linee %}<div class="tempo"><div class="riga-esame anni"><span></span><div>{% for a, x in asse %}<svg width="100%" height="24"><text class="et" x="{{ "%.2f" | format(1.5 + x * 0.97) }}%" y="16">{{ a }}</text></svg>{% endfor %}</div><span></span></div>
+{% for k, voci, svg in linee %}<div class="riga-esame"><span class="nome">{{ k[0] }}</span>{{ svg }}<span class="ultimo">{{ voci | length }}</span></div>{% endfor %}</div>
+<div id="lettura-punto" hidden><span></span> <a class="tasto piano">Apri documento</a><button class="piano" type="button">Chiudi</button></div>{% endif %}
+<div class="colonne-salute">{% for k, nome in contiene.items() %}{% if immagini[k] %}<div><h3>{{ segno(segni[k]) }}{{ nome }} <span class="chi">{{ immagini[k] | length }}</span></h3>
+{% for parte in (immagini[k][:4], immagini[k][4:]) %}{% if parte %}{% if not loop.first %}<details><summary>{{ "Un altro" if parte | length == 1 else "Altri " ~ parte | length }}</summary>{% endif %}{% for d, esiti in parte %}<div class="esito">{{ foglio(d) }}
+{% for v in esiti %}<small>{{ {"tac":"TAC", "altro":"Altro esame"}.get(v.esame, v.esame | capitalize) }}{% if v.zona %}, {{ v.zona }}{% endif %}, {{ v.data | giorno if v.data else d.data | giorno }}</small>{% endfor %}</div>{% endfor %}{% if not loop.first %}</details>{% endif %}{% endif %}{% endfor %}</div>{% endif %}{% endfor %}</div></section>
+{% elif sezione == "cure" %}
+<section id="clinica">
+<div class="visite"><div><h2>Allergie</h2>{% if detti.allergie %}{{ frasi(detti.allergie) }}{% else %}<p>Nessun documento letto ne parla. Non vuol dire che non ci siano allergie.</p>{% endif %}</div>
+<div id="dubbi"><h2>Dubbi di lettura</h2>{% if detti.dubbi %}{{ frasi(detti.dubbi[:3]) }}{% if detti.dubbi | length > 3 %}<details><summary>{{ "Un altro dubbio" if detti.dubbi | length == 4 else "Altri " ~ (detti.dubbi | length - 3) ~ " dubbi" }}</summary>{{ frasi(detti.dubbi[3:]) }}</details>{% endif %}{% else %}<p class="aiuto">Nessun dubbio segnalato.</p>{% endif %}</div></div>
+{% if nastro %}{{ anni_nastro("cure", {}) }}{% endif %}
+<div class="visite">{% for k, titolo, nessuno in (("diagnosi", "Diagnosi scritte nei documenti", "Nessuna diagnosi"), ("farmaci", "Farmaci nominati nei documenti", "Nessun farmaco")) %}<div><h2>{{ titolo }}</h2>{% set sue = voci | selectattr("0", "equalto", k) | map(attribute=1) | list %}
+{% if not sue %}<p class="aiuto">{{ nessuno }}{{ " in questi documenti" if anno == "tutti" else " nei documenti del " ~ anno if anno != "Senza data" else " nei documenti senza data" }}.</p>{% elif k == "diagnosi" %}{{ frasi(sue) }}{% else %}<ul class="detti">{% for gruppo in sue %}<li><strong>{{ gruppo[0].nome }}</strong><span class="chi">{% for f in gruppo %}{{ f.dose or "Dose non scritta" }}, {{ foglio(f.documento, (f.data or f.documento.data) | giorno) }}{% if not loop.last %}<br>{% endif %}{% endfor %}</span></li>{% endfor %}</ul>{% endif %}</div>{% endfor %}</div>
+<p class="aiuto">Ogni voce sta nell’anno del documento più recente che la nomina. Un farmaco nominato non vuol dire che la cura sia ancora in corso.</p>
+{% if detti.medici %}<details><summary>Medici ({{ detti.medici | length }})</summary>{{ frasi(detti.medici) }}</details>{% endif %}</section>
+{% elif sezione == "documenti" %}
+<section id="documenti"><div class="capo"><h2>Documenti per anno</h2>
+<form method="get" class="riga-modulo" action="/salute"><input type="hidden" name="sezione" value="documenti"><input type="hidden" name="persona" value="{{ persona }}">
+<select name="tipo" aria-label="Tipo di documento"><option value="">Tutti i tipi</option>{% for t in tipi %}<option{% if tipo == t %} selected{% endif %}>{{ t }}</option>{% endfor %}</select><button>Filtra</button></form></div>
+{% if nastro %}{{ anni_nastro("documenti", dict(tipo=tipo) if tipo else {}) }}
+<div class="elenco-documenti">{% for d in voci %}<a class="voce-salute" href="/documento/{{ d.id }}"><span>{{ d.titolo }}<small>{{ d.data | giorno }}, {{ d.categoria }}{% if d.mittente %}, {{ d.mittente }}{% endif %}</small></span></a>{% endfor %}</div>
+{% else %}<p class="vuoto">Nessun documento medico da mostrare.</p>{% endif %}</section>
+{% elif sezione == "confermare" %}
+<section id="confermare"><h2>Valori da confermare</h2>
+{% if not attesa %}<p class="vuoto">Nessun valore da confermare.</p>{% else %}<p class="aiuto">Confronta i numeri con il documento. Nel grafico hanno un quadrato vuoto.</p>{% endif %}
+{% if fogli %}<ul class="da-aprire">{% for d, n in fogli %}<li><div>{{ foglio(d) }}<span class="chi">{{ d.data | giorno }}, {{ n }} {{ "valore" if n == 1 else "valori" }}</span></div><a class="tasto piano" href="/salute/misure/{{ d.id }}" aria-label="Controlla {{ d.titolo }}">Controlla</a></li>{% endfor %}</ul>{% endif %}
+{% for d, gruppo in referti %}{% set documento = d.id %}<details class="referto"{% if referti | length == 1 and gruppo | length <= 5 %} open{% endif %}><summary>{{ d.titolo }}, {{ d.data | giorno }} ({{ gruppo | length }})</summary>{{ foglio(d, "Apri il documento") }}
+{% for v in gruppo %}<form method="post" class="conferma" action="/salute/{{ v.id }}/conferma">{{ m.gettone(csrf) }}
+  <label>Esame <input name="nome" value="{{ v.nome }}" required></label><label>Data <input type="date" name="data" value="{{ v.data }}" required></label>
+  <label>Valore <input name="valore" value="{{ v.valore | numero }}" inputmode="decimal" size="7" required></label><label>Unità <input name="unita" value="{{ v.unita }}" size="8"></label>
+  <label>Minimo <input name="minimo" value="{{ v.minimo | numero }}" inputmode="decimal" size="6"></label><label>Massimo <input name="massimo" value="{{ v.massimo | numero }}" inputmode="decimal" size="6"></label>
+  <span><button>Conferma</button><button class="piano" formaction="/salute/{{ v.id }}/scarta" formnovalidate>Scarta</button></span></form>{% endfor %}
+{% if gruppo | length > 1 %}<form method="post" action="/salute/referto/{{ documento }}">{{ m.gettone(csrf) }}<button class="piano">Conferma tutti i {{ gruppo | length }} valori così come sono</button></form>{% endif %}</details>{% endfor %}
+{% if verificati %}<h2 class="stacca">Verificati da Claude</h2><p class="aiuto">{{ verificati | sum(attribute=1) }} valori riletti sui fogli originali e confermati per te. Se annulli, quelli del documento tornano da confermare.</p>
+<details><summary>{{ verificati | length }} {{ "documento" if verificati | length == 1 else "documenti" }}</summary><ul class="da-aprire">{% for d, n in verificati %}<li><div>{{ foglio(d) }}<span class="chi">{{ d.data | giorno }}, {{ n }} {{ "valore" if n == 1 else "valori" }}</span></div><form method="post" action="/salute/verifica/{{ d.id }}/annulla">{{ m.gettone(csrf) }}<button class="piano" aria-label="Annulla la verifica di {{ d.titolo }}">Annulla</button></form></li>{% endfor %}</ul></details>{% endif %}</section>{% endif %}
+</div>{% endblock %}

@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% import "macro.html" as m with context %}{% import "casa_sezioni.html" as s %}
+{% block titolo %}{{ x.nome }}{% endblock %}
+{% block stile %}<link rel="stylesheet" href="/statici/pagine-soldi.css?11"><link rel="stylesheet" href="/statici/pagine-casa.css?5">{% endblock %}
+{% block corpo %}
+<h1>{{ x.nome }}</h1>
+{% if not ritorno %}<p><a href="/casa/spese?anno={{ x.anno }}">Tutte le spese divise del {{ x.anno }}</a></p>{% endif %}
+<section><h2>Come si divide</h2>
+{% if x.mia or x.sua %}{{ s.due_parti(v, [x.mia / 100, x.sua / 100]) }}{% else %}<p>È un'entrata di <strong>{{ x.importo | soldi("CHF") }}</strong>{% if x.pago_altro %}, con {{ x.pago_altro | soldi("CHF") }} accreditati a {{ v.altro }}{% endif %}.</p>{% endif %}
+{% if x.id < 0 %}<p>È arrivata sul conto di {{ v.io }}. Si divide come la proprietà: {{ v.quota }}% a {{ v.altro }}, {{ 100 - v.quota }}% a {{ v.io }}. Gli importi arrivano da soli da <a href="/movimenti">Movimenti</a>.</p>{% endif %}
+{% if x.foglio %}<p>Valgono i consumi corretti. Nel foglio era {{ v.io }} {{ x.foglio[0] | soldi }}, {{ v.altro }} {{ x.foglio[1] | soldi }}.</p>{% endif %}
+{% for y in x.dubbi %}<p class="avviso">{{ y | capitalize }}.</p>{% endfor %}
+{% for x in scostamenti %}<div class="avviso"><p>La tua parte è {{ x.quota | soldi("CHF") }} nel documento e {{ x.mia | soldi("CHF") }} nel foglio.</p><form method="post" action="/casa/parte">{{ m.gettone(csrf) }}<input type="hidden" name="documento" value="{{ x.documento }}"><button name="parte" value="{{ x.mia }}">Usa {{ x.mia | soldi("CHF") }} nel documento</button></form></div>{% endfor %}
+{% if energia %}<p><a href="/casa/energia?anno={{ x.anno }}">Vedi i consumi da cui escono queste quote</a></p>{% endif %}</section>
+<section><h2>Dettagli</h2><dl>
+<dt>Tipo</dt><dd>{{ x.genere }}{% if x.gruppo %}, {{ x.gruppo }}{% endif %}</dd>
+{% if x.data %}<dt>Data</dt><dd>{{ x.data | giorno }}</dd>{% endif %}
+<dt>Importo</dt><dd>{{ x.importo | soldi("CHF") }}</dd>
+{% if x.rif %}<dt>Riferimento nel foglio</dt><dd>{{ x.rif }}</dd>{% endif %}
+{% if x.mia or x.sua %}<dt>Pagata da</dt><dd>{% if x.pago_io and x.pago_altro %}{{ v.io }} {{ x.pago_io | soldi }}, {{ v.altro }} {{ x.pago_altro | soldi }}{% elif x.pago_altro %}{{ v.altro }}{% else %}{{ v.io }}{% endif %}</dd>{% endif %}
+{% if x.nota %}<dt>Nota nel foglio</dt><dd>{{ x.nota }}</dd>{% endif %}
+</dl>{% if not comune %}<p class="aiuto">Riguarda uno solo: {{ v.altro }} non la vede nel suo sito.</p>{% endif %}</section>
+<section id="documenti"><h2>{{ "Documento" if documenti | length == 1 else "Documenti" }} in archivio</h2>
+{% if documenti %}<ul class="righe">{% for d in documenti %}<li><a href="/documento/{{ d.id }}"><span>{{ d.titolo }}</span><span class="chi">{{ d.tipo }}, {{ d.data | giorno }}{% if d.importo_cent is not none %}, {{ d.importo_cent | soldi(d.valuta or "CHF") }}{% endif %}{% if pagamenti[d.id] %}. {{ pagamenti[d.id] }}{% endif %}</span></a></li>{% endfor %}</ul>
+{% else %}<p class="vuoto">{% if x.id < 0 %}Non trovo note di credito per quest'anno.{% else %}Non trovo ancora la fattura di questa spesa. Quando la carichi compare qui da sola, riconosciuta dal numero o dall'importo.{% endif %}</p>{% endif %}</section>
+{% if simili %}<section><h2>{{ x.genere }}, anno per anno</h2><div class="scorri"><table class="voci-casa"><thead><tr><th>Spesa</th><th class="n">Importo</th><th class="n">{{ v.io }}</th><th class="n">{{ v.altro }}</th></tr></thead><tbody>{% for y in simili | sort(attribute="anno", reverse=true) %}<tr{% if y.id == x.id %} class="questa"{% endif %}><td>{% if y.id == x.id %}{{ y.nome }}{% else %}<a href="/casa/voce/{{ y.id }}">{{ y.nome }}</a>{% endif %}<span class="chi">{{ y.anno }}</span></td><td class="n">{{ y.importo | soldi }}</td><td class="n">{{ y.mia | soldi }}</td><td class="n">{{ y.sua | soldi }}</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
+{% endblock %}

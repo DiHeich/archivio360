@@ -1,0 +1,7 @@
+-r ../app/requisiti.txt
+# Programmi del PC che stanno accanto al portale. Leggono anche archivia.py.
+pillow==13.0.0
+pymupdf==2.3
+pymupdf4llm==2.3
+zxing-cpp==3.2.2
+websockets==17.4

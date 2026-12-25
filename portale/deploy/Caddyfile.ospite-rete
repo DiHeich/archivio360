@@ -1,0 +1,13 @@
+{
+	admin off
+	auto_https disable_redirects
+	default_sni {$CASA_RETE}
+}
+# Il sito delle spese della casa per la rete di casa e la VPN, sempre cifrato. Non conosce nessun altro indirizzo.
+{$CASA_PUBBLICO} {
+	tls internal
+	request_body {
+		max_size 10KB
+	}
+	reverse_proxy ospite:8000
+}

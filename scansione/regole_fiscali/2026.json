@@ -1,0 +1,629 @@
+{
+  "anno": 2026,
+  "versione": 1,
+  "nota": "Regole per la marcatura dei documenti del periodo fiscale 2026, persona fisica domiciliata in Ticino. Partono dalle regole 2025, con gli importi 2026 già pubblicati al 2026-12-23 (decreto cantonale del 7 ottobre 2026, legge tributaria, lettera circolare AFC 215). Istruzioni, tabella deduzioni e moduli cantonali 2026 non sono ancora usciti: ricontrollare tutto prima della dichiarazione. fiscale = null quando il documento non permette di decidere.",
+  "voci": [
+    {
+      "nome": "Salario",
+      "spiegazione": "Certificato di salario annuale di ogni datore di lavoro, anche per attività accessorie. Non i conteggi mensili se esiste il certificato annuale, né contratti di lavoro.",
+      "documenti_attesi": [
+        "Certificato di salario",
+        "Conteggio salario mensile solo se manca il certificato annuale"
+      ],
+      "per": "persona",
+      "categoria": "reddito",
+      "regola_anno": "Periodo a cui si riferisce il documento, non la data di emissione.",
+      "limiti": "",
+      "fonti": [
+        "https://www.estv.admin.ch/dam/it/sd-web/5fxi0vnMoACl/dbst-wgl-02a-2025-it.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf"
+      ],
+      "stato": "confermato",
+      "atteso": true,
+      "conta_il_pagamento": false
+    },
+    {
+      "nome": "Attività indipendente",
+      "spiegazione": "Conti annuali di un'attività in proprio: bilancio, conto economico, registro incassi e spese. Non spese private.",
+      "documenti_attesi": [
+        "Bilancio e conto economico",
+        "Conteggio contributi AVS indipendente"
+      ],
+      "per": "persona",
+      "categoria": "reddito",
+      "regola_anno": "Periodo a cui si riferisce il documento, non la data di emissione.",
+      "limiti": "",
+      "fonti": [
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf",
+        "https://www.estv.admin.ch/dam/it/sd-web/5fxi0vnMoACl/dbst-wgl-02a-2025-it.pdf"
+      ],
+      "stato": "confermato",
+      "conta_il_pagamento": false,
+      "atteso": false
+    },
+    {
+      "nome": "Rendite e indennità",
+      "spiegazione": "Attestati annuali di rendite AVS, AI, cassa pensione, infortunio o militare e di indennità giornaliere per disoccupazione, malattia, infortunio, maternità o paternità. Non le prestazioni complementari né l'assegno per grandi invalidi, che sono esenti.",
+      "documenti_attesi": [
+        "Attestato rendita AVS/AI",
+        "Attestato cassa pensione",
+        "Attestato indennità giornaliere"
+      ],
+      "per": "persona",
+      "categoria": "reddito",
+      "regola_anno": "Periodo a cui si riferisce il documento, non la data di emissione.",
+      "limiti": "",
+      "fonti": [
+        "https://www.estv.admin.ch/dam/it/sd-web/5fxi0vnMoACl/dbst-wgl-02a-2025-it.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf"
+      ],
+      "stato": "confermato",
+      "conta_il_pagamento": false,
+      "atteso": false
+    },
+    {
+      "nome": "Capitali di previdenza",
+      "spiegazione": "Attestato di versamento di un capitale dal secondo pilastro, dal pilastro 3a o da un'assicurazione vita. Non l'estratto annuale del saldo di un conto 3a o della cassa pensione.",
+      "documenti_attesi": [
+        "Attestato prestazione in capitale",
+        "Conteggio prelievo per proprietà d'abitazioni"
+      ],
+      "per": "persona",
+      "categoria": "reddito",
+      "regola_anno": "Anno del versamento del capitale.",
+      "limiti": "Secondo pilastro e 3a: tassati separatamente dal reddito ordinario. Il capitale trasferito entro un anno a un altro istituto di previdenza non è imponibile.",
+      "fonti": [
+        "https://www.estv.admin.ch/dam/it/sd-web/5fxi0vnMoACl/dbst-wgl-02a-2025-it.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf"
+      ],
+      "stato": "confermato",
+      "conta_il_pagamento": false,
+      "atteso": false
+    },
+    {
+      "nome": "Alimenti",
+      "spiegazione": "Alimenti pagati o ricevuti per l'ex coniuge o per figli minorenni: sentenza, convenzione e prove di pagamento.",
+      "documenti_attesi": [
+        "Sentenza o convenzione",
+        "Prove di pagamento"
+      ],
+      "per": "persona",
+      "categoria": "reddito o deduzione",
+      "regola_anno": "Anno in cui la spesa è stata pagata, non la data della fattura.",
+      "limiti": "Pagati: importo effettivo.",
+      "fonti": [
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Tabella_deduzioni_PF_2025.pdf",
+        "https://www3.ti.ch/CAN/RLeggi/public/index.php/raccolta-leggi/pdfatto/atto/12885",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf"
+      ],
+      "stato": "confermato",
+      "conta_il_pagamento": true,
+      "atteso": false
+    },
+    {
+      "nome": "Conti bancari",
+      "spiegazione": "Attestato fiscale annuale o estratto di chiusura al 31 dicembre di conti privati e di risparmio, con saldo e interessi. Non gli estratti mensili, i singoli movimenti o le ricevute di pagamento.",
+      "documenti_attesi": [
+        "Attestato fiscale bancario",
+        "Estratto di chiusura al 31 dicembre"
+      ],
+      "per": "persona",
+      "categoria": "sostanza e reddito",
+      "regola_anno": "Anno del saldo al 31 dicembre o degli interessi indicati.",
+      "limiti": "",
+      "fonti": [
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Moduli_principali/PF_VS_0608-2025_Mod2_A4.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf"
+      ],
+      "stato": "confermato",
+      "atteso": true,
+      "conta_il_pagamento": false
+    },
+    {
+      "nome": "Titoli e investimenti",
+      "spiegazione": "Estratto fiscale del deposito titoli, dividendi, cedole, fondi, criptovalute al 31 dicembre e spese di deposito. Non ordini di borsa singoli, consigli d'investimento, pilastro 3a o cassa pensione.",
+      "documenti_attesi": [
+        "Estratto fiscale deposito titoli",
+        "Attestato dividendi",
+        "Saldo criptovalute al 31 dicembre"
+      ],
+      "per": "persona",
+      "categoria": "sostanza e reddito",
+      "regola_anno": "Anno del saldo al 31 dicembre o degli interessi indicati.",
+      "limiti": "Spese di amministrazione: effettive, o forfait cantonale fino al 3 per mille. Escluse commissioni di acquisto e vendita.",
+      "fonti": [
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Moduli_principali/PF_VS_0608-2025_Mod2_A4.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Tabella_deduzioni_PF_2025.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf"
+      ],
+      "stato": "da verificare",
+      "da_verificare": "Criptovalute: non nominate nelle istruzioni cantonali 2025. Istruzioni e moduli cantonali 2026 non ancora pubblicati.",
+      "conta_il_pagamento": false,
+      "atteso": false
+    },
+    {
+      "nome": "Altra sostanza",
+      "spiegazione": "Beni privati diversi da conti e immobili: valore di riscatto di polizze vita, auto e moto, oro, contanti, barche, arte e collezioni di valore. Per un veicolo conta il documento di acquisto con marca, prezzo e anno, non riparazioni, benzina, imposta di circolazione o assicurazione. Non la mobilia comune.",
+      "documenti_attesi": [
+        "Attestato valore di riscatto",
+        "Contratto di acquisto del veicolo",
+        "Contratto di prestito concesso"
+      ],
+      "per": "famiglia",
+      "categoria": "sostanza",
+      "regola_anno": "Situazione al 31 dicembre.",
+      "limiti": "Veicoli, oro, contanti e oggetti di valore: valore venale. Polizze vita 3b: valore di riscatto attestato dall'assicurazione. Mobilia e oggetti d'uso personale esenti.",
+      "fonti": [
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf"
+      ],
+      "stato": "confermato",
+      "conta_il_pagamento": false,
+      "atteso": false
+    },
+    {
+      "nome": "Eredità e donazioni",
+      "spiegazione": "Eredità o donazioni ricevute e donazioni fatte a persone: atto di divisione, certificato ereditario, contratto di donazione. Non le offerte a enti benefici.",
+      "documenti_attesi": [
+        "Atto di divisione ereditaria",
+        "Contratto o dettaglio di donazione"
+      ],
+      "per": "persona",
+      "categoria": "da dichiarare",
+      "regola_anno": "Anno in cui sono state ricevute o fatte.",
+      "limiti": "Esenti dall'imposta sul reddito, ma da indicare nel Modulo 2.",
+      "fonti": [
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Moduli_principali/PF_VS_0608-2025_Mod2_A4.pdf",
+        "https://www.estv.admin.ch/dam/it/sd-web/5fxi0vnMoACl/dbst-wgl-02a-2025-it.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf"
+      ],
+      "stato": "confermato",
+      "conta_il_pagamento": false,
+      "atteso": false
+    },
+    {
+      "nome": "Vincite",
+      "spiegazione": "Attestato originale di vincite a lotterie, scommesse o giochi online. Non i biglietti senza vincita.",
+      "documenti_attesi": [
+        "Attestato di vincita"
+      ],
+      "per": "persona",
+      "categoria": "reddito",
+      "regola_anno": "Anno della vincita.",
+      "limiti": "Federale 2026: quota esente 1'071'000 franchi per giochi di grande estensione e casinò online; 1'100 franchi per i giochi che promuovono le vendite.",
+      "fonti": [
+        "https://www.estv.admin.ch/dam/it/sd-web/vFK3ntWLQ4s4/2-215-D-2025-i.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf",
+        "https://www.estv.admin.ch/dam/it/sd-web/5fxi0vnMoACl/dbst-wgl-02a-2025-it.pdf"
+      ],
+      "stato": "da verificare",
+      "conta_il_pagamento": false,
+      "atteso": false,
+      "da_verificare": "Istruzioni e moduli cantonali 2026 non ancora pubblicati. Controllare soglia di dichiarazione e quote cantonali."
+    },
+    {
+      "nome": "Valore dell'immobile",
+      "spiegazione": "Documenti che stabiliscono valore, valore locativo o proprietà di casa o appartamento: stima ufficiale, estratto del registro fondiario, rogito, quota PPP. Non preventivi o annunci immobiliari.",
+      "documenti_attesi": [
+        "Decisione di stima ufficiale",
+        "Estratto registro fondiario",
+        "Atto di compravendita"
+      ],
+      "per": "famiglia",
+      "categoria": "sostanza e reddito",
+      "regola_anno": "Situazione al 31 dicembre; una stima vale finché non è sostituita.",
+      "limiti": "Valore locativo primario: di regola 90% del valore di reddito della stima ufficiale, se mancano altri elementi. Usare la stima ufficiale in vigore per il periodo fiscale 2026.",
+      "fonti": [
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-TRIBUTARIA/2026/DE_Persone_fisiche_2026_7_10_2026.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Moduli_principali/PF_VS_0608-2025_Mod7_A4.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-TRIBUTARIA/2025/D-BU_036-DE_Imposizione_PF_2025.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf"
+      ],
+      "stato": "confermato",
+      "atteso": true,
+      "conta_il_pagamento": false
+    },
+    {
+      "nome": "Affitti incassati",
+      "spiegazione": "Affitti ricevuti dal proprietario: contratto con l'inquilino e distinta degli incassi. Non l'affitto pagato come inquilino.",
+      "documenti_attesi": [
+        "Contratto di locazione come locatore",
+        "Distinta affitti incassati"
+      ],
+      "per": "famiglia",
+      "categoria": "reddito",
+      "regola_anno": "Periodo a cui si riferisce il documento, non la data di emissione.",
+      "limiti": "",
+      "fonti": [
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Moduli_principali/PF_VS_0608-2025_Mod7_A4.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf"
+      ],
+      "stato": "confermato",
+      "conta_il_pagamento": false,
+      "atteso": false
+    },
+    {
+      "nome": "Manutenzione immobile",
+      "spiegazione": "Fatture pagate dal proprietario per riparare o sostituire parti della casa con altre equivalenti, e assicurazione dello stabile (incendio, acqua, vetri, RC stabile). Non migliorie, arredi, elettricità, riscaldamento, giardinaggio ordinario, assicurazione mobilia o RC privata.",
+      "documenti_attesi": [
+        "Fattura artigiano con descrizione",
+        "Prova di pagamento",
+        "Polizza dello stabile",
+        "Rimborso assicurativo"
+      ],
+      "per": "famiglia",
+      "categoria": "deduzione",
+      "regola_anno": "Anno in cui la spesa è stata pagata, non la data della fattura.",
+      "limiti": "Spese effettive oppure forfait sul reddito lordo dell'immobile: 10% o 20% secondo l'anno di costruzione. Si può cambiare metodo ogni anno.",
+      "fonti": [
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-PRASSI/2024-04_Deduzione_proventi_sostanza_immobiliare_privata_21.05.2024.pdf",
+        "https://m4.ti.ch/fileadmin/DFE/DC/DOC-CIRC/circ_2020_07.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Tabella_deduzioni_PF_2025.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Moduli_principali/PF_VS_0608-2025_Mod7_A4.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf"
+      ],
+      "stato": "da verificare",
+      "conta_il_pagamento": true,
+      "atteso": false,
+      "da_verificare": "Istruzioni e moduli cantonali 2026 non ancora pubblicati. Controllare la data di costruzione che separa il 10% dal 20%."
+    },
+    {
+      "nome": "Spese PPP",
+      "spiegazione": "Conteggio annuale dell'amministrazione condominiale, versamenti al fondo di rinnovamento e quota di riparazioni comuni. Serve il dettaglio per separare le parti deducibili. Non verbali o convocazioni senza importi.",
+      "documenti_attesi": [
+        "Conteggio annuale PPP",
+        "Attestato fondo di rinnovamento",
+        "Ripartizione delle spese per quota"
+      ],
+      "per": "famiglia",
+      "categoria": "deduzione e sostanza",
+      "regola_anno": "Anno in cui la spesa è stata pagata, non la data della fattura.",
+      "limiti": "Fondo di rinnovamento di regola deducibile se il denaro è definitivamente vincolato alla manutenzione. Consumi e gestione dell'abitazione propria non deducibili. La propria quota del fondo e il relativo reddito vanno dichiarati nel Modulo 2, colonna B.",
+      "fonti": [
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-PRASSI/2024-04_Deduzione_proventi_sostanza_immobiliare_privata_21.05.2024.pdf",
+        "https://m4.ti.ch/fileadmin/DFE/DC/DOC-CIRC/circ_2020_07.pdf",
+        "https://www.estv.admin.ch/dam/it/sd-web/5fxi0vnMoACl/dbst-wgl-02a-2025-it.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf"
+      ],
+      "stato": "confermato",
+      "atteso": false,
+      "conta_il_pagamento": true
+    },
+    {
+      "nome": "Risparmio energetico",
+      "spiegazione": "Investimenti energetici su edificio esistente: pannelli solari, isolamento, finestre, pompa di calore, con relativi sussidi. Non la bolletta elettrica, il preventivo o l'impianto compreso in una nuova costruzione.",
+      "documenti_attesi": [
+        "Fattura impianto",
+        "Prova di pagamento",
+        "Decisione di sussidio (Pronovo, Cantone, Comune)"
+      ],
+      "per": "famiglia",
+      "categoria": "deduzione",
+      "regola_anno": "Anno in cui la spesa è stata pagata, non la data della fattura.",
+      "limiti": "Importo al netto dei sussidi. Solo con spese effettive, non con il forfait. Eccedenza riportabile ai due periodi successivi se il reddito netto diventa negativo.",
+      "fonti": [
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-PRASSI/2024-04_Deduzione_proventi_sostanza_immobiliare_privata_21.05.2024.pdf",
+        "https://m4.ti.ch/fileadmin/DFE/DC/DOC-CIRC/circ_2020_07.pdf",
+        "https://www.estv.admin.ch/dam/it/sd-web/5fxi0vnMoACl/dbst-wgl-02a-2025-it.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf"
+      ],
+      "stato": "da verificare",
+      "da_verificare": "Le istruzioni 2025 ammettono gli edifici esistenti; la circolare 2020 parla di almeno cinque anni. Controllare anno dell'edificio e dell'impianto. Istruzioni e moduli cantonali 2026 non ancora pubblicati.",
+      "conta_il_pagamento": true,
+      "atteso": false
+    },
+    {
+      "nome": "Vendita energia solare",
+      "spiegazione": "Conteggio dell'azienda elettrica per la corrente solare venduta o immessa in rete. Non la bolletta per la corrente consumata.",
+      "documenti_attesi": [
+        "Conteggio rimunerazione energia immessa",
+        "Conteggio Pronovo"
+      ],
+      "per": "famiglia",
+      "categoria": "reddito",
+      "regola_anno": "Periodo a cui si riferisce il documento, non la data di emissione.",
+      "limiti": "",
+      "fonti": [
+        "https://entscheidsuche.ch/docs/TI_Gerichte/TI_CATI_001_80-2020-37_2020-10-06.html",
+        "https://www.vese.ch/wp-content/uploads/10786-rapporto_finale_Tassazione_degli_impianti_fotovoltaici_aggiornamento_2023_v12_131123.pdf"
+      ],
+      "stato": "da verificare",
+      "da_verificare": "La Camera di diritto tributario (2020) dice che non è reddito immobiliare e che per un privato resta solo la clausola generale del reddito. Uno studio 2023 sembra indicare per il Ticino la tassazione al netto. Chiedere la prassi 2025 all'Ufficio di tassazione. Le istruzioni cantonali 2025 non nominano la corrente solare venduta. Istruzioni e moduli cantonali 2026 non ancora pubblicati.",
+      "atteso": true,
+      "conta_il_pagamento": false
+    },
+    {
+      "nome": "Debiti e interessi",
+      "spiegazione": "Attestato annuale di ipoteca, prestito o credito con debito residuo al 31 dicembre e interessi pagati. Non l'ammortamento, le rate di leasing o gli acquisti pagati con carta.",
+      "documenti_attesi": [
+        "Attestato fiscale ipoteca",
+        "Attestato credito privato",
+        "Attestato interessi carta di credito"
+      ],
+      "per": "famiglia",
+      "categoria": "deduzione e sostanza",
+      "regola_anno": "Anno del saldo al 31 dicembre o degli interessi indicati.",
+      "limiti": "Interessi privati: massimo reddito lordo della sostanza più 50'000 franchi. Esclusi ammortamenti e interessi del credito di costruzione.",
+      "fonti": [
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Moduli_principali/PF_VS_0608-2025_Mod5_A4.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Tabella_deduzioni_PF_2025.pdf",
+        "https://www3.ti.ch/CAN/RLeggi/public/index.php/raccolta-leggi/pdfatto/atto/12885",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf"
+      ],
+      "stato": "da verificare",
+      "da_verificare": "Leasing e interessi della carta di credito: non nominati nelle istruzioni cantonali 2025. Istruzioni e moduli cantonali 2026 non ancora pubblicati.",
+      "conta_il_pagamento": false,
+      "atteso": true
+    },
+    {
+      "nome": "Terzo pilastro",
+      "spiegazione": "Attestazione annuale dei versamenti al pilastro 3a, bancario o assicurativo. Non il pilastro 3b, l'estratto del saldo o le proposte di contratto.",
+      "documenti_attesi": [
+        "Attestazione versamenti pilastro 3a",
+        "Attestazione di riscatto 3a per una lacuna dal 2025"
+      ],
+      "per": "persona",
+      "categoria": "deduzione",
+      "regola_anno": "Anno in cui il versamento è stato pagato.",
+      "limiti": "Con cassa pensione 7'258 franchi. Senza: 20% del reddito da lavoro, massimo 36'288. Dal 2026 è deducibile anche il riscatto di lacune, a partire dall'anno 2025, solo dopo aver versato il massimo ordinario dell'anno.",
+      "fonti": [
+        "https://www.bsv.admin.ch/it/contributi-al-pilastro-3a",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Tabella_deduzioni_PF_2025.pdf",
+        "https://www.estv.admin.ch/dam/it/sd-web/5fxi0vnMoACl/dbst-wgl-02a-2025-it.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf"
+      ],
+      "stato": "confermato",
+      "conta_il_pagamento": true,
+      "atteso": true
+    },
+    {
+      "nome": "Riscatto cassa pensione",
+      "spiegazione": "Attestazione di un versamento volontario alla cassa pensione. Non il certificato di previdenza annuale né i contributi già tolti dal salario.",
+      "documenti_attesi": [
+        "Attestazione di riscatto LPP"
+      ],
+      "per": "persona",
+      "categoria": "deduzione",
+      "regola_anno": "Anno in cui il versamento è stato pagato.",
+      "limiti": "Importo effettivo nei limiti della previdenza professionale.",
+      "fonti": [
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Tabella_deduzioni_PF_2025.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf"
+      ],
+      "stato": "confermato",
+      "conta_il_pagamento": true,
+      "atteso": false
+    },
+    {
+      "nome": "Premi assicurativi",
+      "spiegazione": "Premi pagati per cassa malati, complementari, infortunio privato, assicurazione vita o rendita (3b) e perdita di guadagno per malattia, con eventuale riduzione dei premi. Non auto, moto, casa, mobilia, RC privata, protezione giuridica o viaggio.",
+      "documenti_attesi": [
+        "Attestato fiscale dei premi cassa malati",
+        "Attestato premi vita 3b",
+        "Decisione di riduzione dei premi"
+      ],
+      "per": "famiglia",
+      "categoria": "deduzione",
+      "regola_anno": "Periodo a cui si riferisce il documento, non la data di emissione.",
+      "limiti": "Cantone: coniugi 10'900, altri 5'500, più 1'200 per figlio. Federale: 3'700 e 1'800, più 700 per figlio. Limiti più alti senza secondo e terzo pilastro. Inclusi gli interessi di risparmio; premi al netto dei sussidi. L'aumento cantonale a 18'000 e 9'000 franchi vale solo dal 2028.",
+      "fonti": [
+        "https://www3.ti.ch/CAN/RLeggi/public/index.php/raccolta-leggi/pdfatto/atto/12885",
+        "https://www.estv.admin.ch/dam/it/sd-web/vFK3ntWLQ4s4/2-215-D-2025-i.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-TRIBUTARIA/2026/allegato_3.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Moduli_principali/PF_VS_0608-2025_Mod6_A4.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Tabella_deduzioni_PF_2025.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf"
+      ],
+      "stato": "confermato",
+      "atteso": true,
+      "conta_il_pagamento": false
+    },
+    {
+      "nome": "Spese mediche",
+      "spiegazione": "Costi di malattia, infortunio o dentista rimasti a carico della persona: conteggio della cassa malati con franchigia e partecipazione, fatture non rimborsate, occhiali, farmaci prescritti. Non premi, trattamenti estetici, fitness o prevenzione, né referti senza importo. Per un conteggio della cassa malati senza data di pagamento, usa l'anno solo se cure e conteggio sono dello stesso anno; altrimenti lascia l'anno vuoto. Non fatture del veterinario per animali domestici, né abbonamenti a palestre o centri fitness.",
+      "documenti_attesi": [
+        "Attestato annuale dei costi a carico",
+        "Conteggio cassa malati",
+        "Fattura medico o dentista",
+        "Ricetta"
+      ],
+      "per": "famiglia",
+      "categoria": "deduzione",
+      "regola_anno": "Anno in cui la persona ha pagato la prestazione, non la data del rimborso o del conteggio. Se il pagamento non si vede: un attestato annuale vale per l'anno che riporta; un conteggio vale per il suo anno solo se anche le cure sono di quell'anno; se cure e conteggio sono di anni diversi, anno_fiscale = null e da confermare.",
+      "limiti": "Solo la parte che supera il 5% del reddito netto intermedio, al netto dei rimborsi. Montatura occhiali fino a 200 franchi.",
+      "fonti": [
+        "https://m4.ti.ch/fileadmin/DFE/DC/DOC-CIRC/2023-9_Deduzioni_malattia-infortunio-disabilita-Ultima_versione.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Moduli_principali/PF_VS_0608-2025_Mod6_A4.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf"
+      ],
+      "stato": "confermato",
+      "conta_il_pagamento": true,
+      "atteso": true
+    },
+    {
+      "nome": "Spese per disabilità",
+      "spiegazione": "Costi dovuti a una disabilità riconosciuta, con decisione AI, assegno per grandi invalidi o certificato medico. Non le cure ordinarie.",
+      "documenti_attesi": [
+        "Decisione AI",
+        "Questionario medico",
+        "Fatture"
+      ],
+      "per": "persona",
+      "categoria": "deduzione",
+      "regola_anno": "Anno in cui la spesa è stata pagata, non la data della fattura.",
+      "limiti": "Importo effettivo senza franchigia del 5%, oppure forfait da 2'500 a 7'500 franchi nei casi previsti.",
+      "fonti": [
+        "https://m4.ti.ch/fileadmin/DFE/DC/DOC-CIRC/2023-9_Deduzioni_malattia-infortunio-disabilita-Ultima_versione.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Moduli_principali/PF_VS_0608-2025_Mod6.1_A4.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf"
+      ],
+      "stato": "confermato",
+      "conta_il_pagamento": true,
+      "atteso": false
+    },
+    {
+      "nome": "Spese professionali",
+      "spiegazione": "Costi per il lavoro dipendente: abbonamento ai mezzi pubblici, tragitto casa-lavoro, pasti fuori casa, attrezzi, attestato del datore di lavoro. Non spese già rimborsate, benzina privata o abbigliamento comune.",
+      "documenti_attesi": [
+        "Abbonamento mezzi pubblici",
+        "Attestato turni o mensa",
+        "Fatture per attrezzi di lavoro"
+      ],
+      "per": "persona",
+      "categoria": "deduzione",
+      "regola_anno": "Anno in cui la spesa è stata pagata, non la data della fattura.",
+      "limiti": "Altre spese: Cantone 3'500 franchi o effettive (prima 3'000), dimezzati sotto il 50% o per meno di 6 mesi; federale minimo 2'000 e massimo 4'000. Trasporto: costo del mezzo pubblico, auto solo in casi motivati (Cantone 0.60/km, federale 0.75/km); totale federale massimo 3'300. Pasti 15 al giorno, massimo 3'200. I giorni di telelavoro vanno tolti da trasporto e pasti.",
+      "fonti": [
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-TRIBUTARIA/2026/BU_028.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-TRIBUTARIA/2026/DE_Persone_fisiche_2026_7_10_2026.pdf",
+        "https://www.estv.admin.ch/dam/it/sd-web/vFK3ntWLQ4s4/2-215-D-2025-i.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Tabella_deduzioni_PF_2025.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-TRIBUTARIA/2025/D-BU_036-DE_Imposizione_PF_2025.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf"
+      ],
+      "stato": "confermato",
+      "conta_il_pagamento": true,
+      "atteso": false
+    },
+    {
+      "nome": "Formazione professionale",
+      "spiegazione": "Corsi, esami e materiale per formazione o perfezionamento professionale pagati di persona. Non hobby, corsi per il tempo libero, prima formazione o costi pagati dal datore di lavoro.",
+      "documenti_attesi": [
+        "Fattura corso",
+        "Attestato di frequenza",
+        "Prova di pagamento"
+      ],
+      "per": "persona",
+      "categoria": "deduzione",
+      "regola_anno": "Anno in cui la spesa è stata pagata, non la data della fattura.",
+      "limiti": "Cantone 10'700, federale 13'000 franchi.",
+      "fonti": [
+        "https://www3.ti.ch/CAN/RLeggi/public/index.php/raccolta-leggi/pdfatto/atto/12885",
+        "https://www.estv.admin.ch/dam/it/sd-web/vFK3ntWLQ4s4/2-215-D-2025-i.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Tabella_deduzioni_PF_2025.pdf",
+        "https://www.estv.admin.ch/dam/it/sd-web/5fxi0vnMoACl/dbst-wgl-02a-2025-it.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf"
+      ],
+      "stato": "confermato",
+      "conta_il_pagamento": true,
+      "atteso": false
+    },
+    {
+      "nome": "Figli e persone a carico",
+      "spiegazione": "Documenti che provano una deduzione familiare: cura dei figli da parte di terzi, studi dopo la scuola dell'obbligo, sostegno a una persona bisognosa. Non pagelle, attività sportive o spese quotidiane. Per la cura da terzi conta la retta, non i pasti: servono fatture che li separino.",
+      "documenti_attesi": [
+        "Fattura nido o doposcuola",
+        "Attestato di studio",
+        "Prova di sostegno"
+      ],
+      "per": "famiglia",
+      "categoria": "deduzione",
+      "regola_anno": "Spese: anno di pagamento. Situazione familiare: 31 dicembre.",
+      "limiti": "Figlio: Cantone 11'500, federale 6'800. Cura da terzi sotto 14 anni: 26'200 e 25'800. Studi: Cantone da 1'300 a 13'900. La cura da terzi va indicata al netto dei rimborsi RiSC e senza i pasti.",
+      "fonti": [
+        "https://www3.ti.ch/CAN/RLeggi/public/index.php/raccolta-leggi/pdfatto/atto/12885",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-TRIBUTARIA/2026/DE_Persone_fisiche_2026_7_10_2026.pdf",
+        "https://www.estv.admin.ch/dam/it/sd-web/vFK3ntWLQ4s4/2-215-D-2025-i.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Tabella_deduzioni_PF_2025.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf"
+      ],
+      "stato": "confermato",
+      "conta_il_pagamento": true,
+      "atteso": true
+    },
+    {
+      "nome": "Offerte e donazioni a enti",
+      "spiegazione": "Attestato di offerta volontaria in denaro a un ente svizzero di utilità pubblica. Non quote sociali, acquisti, lotterie o regali a persone.",
+      "documenti_attesi": [
+        "Attestato di donazione",
+        "Prova di pagamento"
+      ],
+      "per": "famiglia",
+      "categoria": "deduzione",
+      "regola_anno": "Anno in cui la spesa è stata pagata, non la data della fattura.",
+      "limiti": "Da 100 franchi all'anno, massimo 20% del reddito netto intermedio.",
+      "fonti": [
+        "https://www3.ti.ch/CAN/RLeggi/public/index.php/raccolta-leggi/pdfatto/atto/12885",
+        "https://www.estv.admin.ch/dam/it/sd-web/vFK3ntWLQ4s4/2-215-D-2025-i.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Moduli_principali/PF_VS_0608-2025_Mod5_A4.pdf",
+        "https://www.estv.admin.ch/dam/it/sd-web/5fxi0vnMoACl/dbst-wgl-02a-2025-it.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf"
+      ],
+      "stato": "confermato",
+      "conta_il_pagamento": true,
+      "atteso": false
+    },
+    {
+      "nome": "Contributi a partiti",
+      "spiegazione": "Attestato di versamento a un partito politico. Non offerte a enti benefici, sindacati o associazioni.",
+      "documenti_attesi": [
+        "Attestato di versamento al partito"
+      ],
+      "per": "famiglia",
+      "categoria": "deduzione",
+      "regola_anno": "Anno in cui la spesa è stata pagata, non la data della fattura.",
+      "limiti": "Massimo 10'600 franchi, Cantone e federale. Solo partiti iscritti nel registro, rappresentati in un parlamento cantonale o con almeno il 3% dei voti.",
+      "fonti": [
+        "https://www3.ti.ch/CAN/RLeggi/public/index.php/raccolta-leggi/pdfatto/atto/12885",
+        "https://www.estv.admin.ch/dam/it/sd-web/vFK3ntWLQ4s4/2-215-D-2025-i.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Moduli_principali/PF_VS_0608-2025_Mod5_A4.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Tabella_deduzioni_PF_2025.pdf",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf"
+      ],
+      "stato": "confermato",
+      "conta_il_pagamento": true,
+      "atteso": false
+    },
+    {
+      "nome": "Altri redditi",
+      "spiegazione": "Guadagni privati fuori da salario, affitti e titoli: vendite o servizi tramite piattaforme online, subaffitto, brevetti e diritti d'autore, indennità per rinuncia a un diritto, contributi federali per corsi. Non rimborsi di acquisti, vendite occasionali di oggetti usati o bonifici tra familiari.",
+      "documenti_attesi": [
+        "Riepilogo annuale della piattaforma",
+        "Contratto di subaffitto",
+        "Decisione di contributo per un corso"
+      ],
+      "per": "persona",
+      "categoria": "reddito",
+      "regola_anno": "Periodo a cui si riferisce il documento, non la data di emissione.",
+      "limiti": "",
+      "fonti": [
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf"
+      ],
+      "stato": "confermato",
+      "conta_il_pagamento": false,
+      "atteso": false
+    },
+    {
+      "nome": "Atti fiscali",
+      "spiegazione": "Corrispondenza ufficiale necessaria a compilare o controllare le imposte: modulo principale, decisione di tassazione, conferma di invio, proroga, richiamo, diffida, conteggio d'imposta. Le imposte pagate non sono deducibili. Non richieste di acconto e polizze di versamento delle imposte, imposta di circolazione, tassa rifiuti o altre tasse.",
+      "documenti_attesi": [
+        "Modulo 1 con numero di registro",
+        "Decisione di tassazione",
+        "Conferma proroga",
+        "Richiamo o diffida"
+      ],
+      "per": "famiglia",
+      "categoria": "riferimento",
+      "regola_anno": "Periodo fiscale indicato nel documento.",
+      "limiti": "",
+      "fonti": [
+        "https://www3.ti.ch/CAN/RLeggi/public/index.php/raccolta-leggi/pdfatto/atto/12885",
+        "https://www4.ti.ch/fileadmin/DFE/DC/DOC-IPF/2025/Istruzioni/Istruzioni_PF_2025.pdf"
+      ],
+      "stato": "confermato",
+      "atteso": true,
+      "conta_il_pagamento": false
+    }
+  ],
+  "non_fiscali": [
+    "Assicurazione auto, moto, mobilia, RC privata, protezione giuridica e viaggio",
+    "Bollette di elettricità, telefono, internet e serafe",
+    "Imposta di circolazione, multe e tasse comunali per l'abitazione propria",
+    "Scontrini e acquisti privati, garanzie e manuali",
+    "Estratti mensili della carta di credito, se non mostrano una spesa deducibile o interessi",
+    "Affitto pagato come inquilino",
+    "Referti e ricette senza importo",
+    "Offerte, preventivi e pubblicità",
+    "Richieste di acconto e polizze di versamento delle imposte: non servono a compilare la dichiarazione, ma vanno conservate per controllare il conguaglio",
+    "Fatture del veterinario e abbonamenti fitness"
+  ]
+}

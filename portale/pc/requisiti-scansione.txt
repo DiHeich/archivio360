@@ -1,0 +1,7 @@
+# Ambiente di scansione/archivia.py. Serve anche Tesseract, installato a parte.
+jsonschema==4.26.0
+ocrmypdf==17.15.1
+pillow==13.0.0
+pymupdf==2.3
+pymupdf4llm==2.3
+zxing-cpp==3.2.2

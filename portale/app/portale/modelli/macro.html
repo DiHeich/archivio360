@@ -1,0 +1,71 @@
+{% macro gettone(csrf) %}<input type="hidden" name="csrf" value="{{ csrf }}">{% endmacro %}
+{% macro sicuro(azione, csrf, scritta, spiega, si) %}<details class="sicuro"><summary>{{ scritta }}</summary><form method="post" action="{{ azione }}">{{ gettone(csrf) }}<p>{{ spiega }}</p><button class="grave">{{ si }}</button></form></details>{% endmacro %}
+{% macro tardi(r) %}{% if r.quante %}<p class="tardi">{{ r.quante }} {{ "fattura in ritardo" if r.quante == 1 else "fatture in ritardo" }}{% for v, n in r.somme.items() %}{{ ", " if loop.first else " e " }}{{ n | soldi(v) }}{% endfor %}{% if r.quante > 1 and r.somme %} in tutto{% endif %}</p>{% endif %}{% endmacro %}
+{% macro campi_fisso(v, ogni, assicurazioni, costi, persone) %}
+<label>Tipo <select name="tipo" required>{% for nome, tipi in [("Assicurazioni", assicurazioni), ("Altri costi fissi", costi)] %}<optgroup label="{{ nome }}">{% for t in tipi %}<option{% if v and v.tipo == t %} selected{% endif %}>{{ t }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
+<label>Nome <input name="nome" value="{{ v.nome if v }}" placeholder="Per esempio Auto familiare"></label>
+<label>Fornitore <input name="fornitore" value="{{ v.fornitore if v }}"></label>
+<label>Persona <input name="persona" value="{{ v.persona if v }}" list="persone" placeholder="Vuoto: tutta la famiglia"></label><datalist id="persone">{% for p in persone %}<option value="{{ p }}">{% endfor %}</datalist>
+<label>Importo <input name="importo" inputmode="decimal" size="9" value="{% if v and v.importo_cent is not none %}{{ "%.2f" % (v.importo_cent / 100) }}{% endif %}"></label>
+<label>Sussidio da togliere <input name="sussidio" inputmode="decimal" size="9" value="{% if v and v.sussidio_cent %}{{ "%.2f" % (v.sussidio_cent / 100) }}{% endif %}"></label>
+<label>Valuta <input name="valuta" size="4" maxlength="3" value="{{ v.valuta if v else "CHF" }}"></label>
+<label>Si paga <select name="ogni">{% for n, t in ogni.items() %}<option value="{{ n }}"{% if (v and v.ogni == n) or (not v and n == 12) %} selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+<label>Comincia il <input type="date" name="inizio" value="{{ (v.inizio or "") if v }}"></label>
+<label>Rinnovo <input type="date" name="rinnovo" value="{{ (v.rinnovo or "") if v }}"></label>
+<label>Preavviso di disdetta, in mesi <input name="preavviso" inputmode="numeric" size="4" value="{% if v and v.preavviso is not none %}{{ v.preavviso }}{% endif %}"></label>
+<label>Già disdetta, finisce il <input type="date" name="fine" value="{{ (v.fine or "") if v }}"></label>
+<label>Franchigia <input name="franchigia" inputmode="decimal" size="9" value="{% if v and v.franchigia_cent is not none %}{{ "%.2f" % (v.franchigia_cent / 100) }}{% endif %}"></label>
+<label>Numero di polizza o contratto <input name="polizza" value="{{ (v.polizza or "") if v }}"></label>
+<label class="largo">Prestazioni <textarea name="copertura" rows="3" maxlength="600">{{ (v.copertura or "") if v }}</textarea></label>
+{% endmacro %}
+{% macro di_chi(schede, persona, dove, altro={}) %}{% if schede %}<nav class="schede" aria-label="Di chi">{% for k, nome in schede %}<a href="{{ dove }}?{{ dict(altro, persona=k) | piene | urlencode }}"{% if k == persona %} aria-current="page"{% endif %}>{{ nome }}</a>{% endfor %}</nav>{% endif %}{% endmacro %}
+{% macro resta(persona) %}{% if persona %}<input type="hidden" name="persona" value="{{ persona }}">{% endif %}{% endmacro %}
+{% macro quando(x) %}{% if x.mancano < 0 %}<span class="tardi">Scaduta da {{ -x.mancano }} {{ "giorno" if x.mancano == -1 else "giorni" }}</span>{% elif x.mancano == 0 %}<span class="tardi">Oggi</span>{% elif x.mancano == 1 %}<span class="presto">Domani</span>{% else %}{% if x.mancano <= 14 %}<span class="presto">Fra {{ x.mancano }} giorni</span>{% else %}{{ x.data | giorno }}{% endif %}{% endif %}{% endmacro %}
+{% macro agenda(voci, csrf) %}<ul class="agenda">{% for x in voci %}<li><span class="data">{{ quando(x) }}</span><span class="cosa">{% if x.promemoria %}<strong>{{ x.titolo }}</strong>{% else %}<a href="{{ x.dove }}">{{ x.titolo }}</a>{% endif %}<span class="chi">{% set che = [x.genere if not (x.genere == "Da pagare" and x.mancano < 0), x.chi] | select | join(", ") %}{{ che }}{% if x.nomina and x.persone %}, {{ brevi(x.persone) }}{% endif %}{% if x.mancano <= 14 %}{{ ", " if che }}{{ x.data | giorno }}{% endif %}</span>{% if x.documento %}{{ stato_sollecito(dict(id=x.documento)) }}{% endif %}{% if x.parte is not none and x.parte is defined %}<span class="chi nota">Spesa in comune: la tua parte è {{ x.parte | soldi(x.valuta or "CHF") }}.</span>{% endif %}{% if x.nota %}<span class="chi nota">{{ x.nota }}</span>{% endif %}</span>
+<span class="n">{{ x.importo | soldi(x.valuta or "CHF") }}{% if x.genere != "Da pagare" and x.importo is not none %} <span class="chi">all'anno</span>{% endif %}</span>{% if x.documento %}<a class="tasto piano" href="{{ x.dove }}#pagamento" aria-label="Ho pagato, scegli la data: {{ x.titolo }}">Ho pagato</a>{% elif x.promemoria %}<form method="post" action="/scadenze/{{ x.promemoria }}/fatto">{{ gettone(csrf) }}<button class="piano" aria-label="Segna come fatto: {{ x.titolo }}">Fatto</button></form>{% endif %}</li>{% endfor %}</ul>{% endmacro %}
+{% macro scelta_fiscale(d, anno, voci, csrf, altri=none) %}<form method="post" action="/documento/{{ d.id }}/fiscale" class="riga-modulo">{{ gettone(csrf) }}
+<label>Anno <input name="anno" inputmode="numeric" size="5" maxlength="4" value="{{ anno }}"></label>
+{% if altri is not none %}<label>Vale anche per <input name="altri_anni" size="12" maxlength="60" value="{{ altri | join(", ") }}" placeholder="Per esempio 2024"></label>
+{% endif %}<label>Voce <select name="voce"><option value="">Da scegliere</option>{% for v in voci %}<option{% if v.nome == d.voce_fiscale %} selected{% endif %}>{{ v.nome }}</option>{% endfor %}</select></label>
+<button name="scelta" value="si">Serve</button> <button name="scelta" value="no" class="piano">Non serve</button></form>{% endmacro %}
+{% macro di_fuori(nomi, persona, dove, altro={}) %}{% if nomi %}<nav class="schede fuori" aria-label="Quale persona">{% for n in ["altri"] + nomi %}<a href="{{ dove }}?{{ dict(altro, persona=n) | piene | urlencode }}"{% if n == persona %} aria-current="page"{% endif %}>{{ "Tutte" if n == "altri" else n }}</a>{% endfor %}</nav>{% endif %}{% endmacro %}
+{% macro la_fattura(f) %}<a href="/documento/{{ f.id }}">{{ ([f.data | giorno] if f.data else []) | join }}{{ ", " if f.data }}{{ f.importo_cent | soldi(f.valuta or "CHF") }}</a>{% endmacro %}
+{% macro stato_sollecito(d) %}{% set s = di_sollecito(d.id) %}{% if s %}{% set d = s.doc %}<span class="stato-sollecito">{% if s.stato == "contata" %}La fattura c'è ed è già contata: {{ la_fattura(s.fattura) }}{% if d.costo == "si" %}. Conta anche questo sollecito{% elif d.pagato_si and d.spese_cent and not d.costo %}. Del sollecito contano {{ d.spese_cent | soldi(d.valuta or "CHF") }} di spese{% endif %}{% elif s.stato == "non_contata" %}La fattura c'è, ma non è contata: {{ la_fattura(s.fattura) }}{% elif s.stato == "forse" %}Forse c'è già la fattura: {{ la_fattura(s.fattura) }}{% elif s.stato == "ripete" %}Manca la fattura. Ripete un altro sollecito: {{ la_fattura(s.fattura) }}{% else %}C'è solo il sollecito, manca la fattura{% endif %}</span>{% endif %}{% endmacro %}
+{% macro domanda_sollecito(d, csrf) %}{% set s = di_sollecito(d.id) %}<div class="chiedi-fattura">{% if s and s.stato == "forse" %}{% set f = s.fattura %}<p><strong>È il sollecito di questa fattura?</strong> <a href="/documento/{{ f.id }}">{{ f.titolo }}</a>, {% if f.data %}{{ f.data | giorno }}, {% endif %}{{ f.importo_cent | soldi(f.valuta or "CHF") }}</p>
+<p class="aiuto">Con «Sì» conta solo la fattura{% if d.importo_cent > f.importo_cent %}, e i {{ (d.importo_cent - f.importo_cent) | soldi(d.valuta or "CHF") }} di spese in più soltanto se li hai pagati{% endif %}.</p>
+<form method="post" action="/documento/{{ d.id }}/sollecito" class="azioni">{{ gettone(csrf) }}<button name="scelta" value="stessa" class="piano">Sì, è questa</button><button name="scelta" value="altra" class="piano">No, è un'altra</button></form>
+{% else %}<p><strong>Hai pagato {{ d.importo_cent | soldi(d.valuta or "CHF") }}?</strong></p><p class="aiuto">In archivio c'è solo il sollecito. Con «Sì» conta nelle spese ed è segnato come pagato, con «No» non conta.</p>
+<form method="post" action="/documento/{{ d.id }}/sollecito" class="azioni">{{ gettone(csrf) }}<label>Pagato il, se lo sai <input type="date" name="quando"></label><button name="scelta" value="pagato" class="piano">Sì, conta come spesa</button><button name="scelta" value="no" class="piano">No</button>
+<details><summary>Ho pagato un'altra cifra</summary><div class="azioni"><label>Quanto hai pagato, in {{ d.valuta or "CHF" }} <input name="cifra" inputmode="decimal" size="10" autocomplete="off"></label><button name="scelta" value="cifra" class="piano">Conta questa cifra</button></div></details></form>{% endif %}</div>{% endmacro %}
+{% macro riga(d) %}{% if d.tipo in ("Rimborso", "Interessi") %}
+<li><a href="/documento/{{ d.conteggio }}"><span class="nome">{{ d.titolo }}</span><span class="chi">{{ d.tipo }}, {{ d.mittente or "senza mittente" }}</span><span class="quando">{{ d.data | giorno }}</span><span class="quanto">{{ d.importo_cent | soldi(d.valuta) }}</span></a></li>
+{% else %}
+<li><a href="/documento/{{ d.id }}">
+  <span class="nome">{{ d.titolo }}</span>
+  <span class="chi">{{ d.mittente or "Senza mittente" }}{% if d.tipo %}, {{ d.tipo | lower }}{% endif %}{% set sua = di_chi_e(d) %}{% if sua %}, {{ sua }}{% endif %}{% if d.quota_cent is not none %}, la tua parte {{ d.quota_cent | soldi(d.valuta or "") }}{% endif %}{% if d.pagato_si %}, pagata{% if d.pagato %} il {{ d.pagato | giorno }}{% endif %}{% endif %}{% if d.pagato_cent is not none %}, pagati {{ d.pagato_cent | soldi(d.valuta or "") }}{% endif %}{% if d.fiscale and d.anno_fiscale %}, imposte {{ anni_fiscali(d) | join(" e ") }}{% endif %}</span>
+  <span class="quando">{{ d.data | giorno }}</span>
+  <span class="quanto">{% if d.importo_da_verificare %}Importo da verificare{% else %}{{ d.importo_cent | soldi(d.valuta or "") }}{% endif %}</span>
+  {% if d.stato != "archiviato" or d.da_verificare %}<span class="stato">{{ {"attesa": "In attesa di lettura", "errore": "Non archiviato", "mancante": "File sparito dal PC", "cestino": "Nel cestino"}.get(d.stato, "Da verificare") }}</span>{% endif %}
+</a>{{ stato_sollecito(d) }}</li>
+{% endif %}{% endmacro %}
+{% macro rimborsato(x) %}{% for k, n, v in x %}<p><a href="/documento/{{ k.id }}">{{ k.mittente or k.titolo }}</a> ha rimborsato {{ n | soldi(v) }}, già tolti dalle spese.</p>{% endfor %}{% endmacro %}
+{% macro riga_movimento(x) %}
+<li><a href="/movimento/{{ x.movimento }}">
+  <span class="nome">{{ x.titolo }}</span>
+  <span class="chi">{{ x.conto_nome }}, {{ "rimborso" if x.importo_cent < 0 else "movimento senza documento" }}</span>
+  <span class="quando">{{ x.data | giorno }}</span>
+  <span class="quanto">{{ x.importo_cent | soldi(x.valuta) }}</span>
+</a></li>
+{% endmacro %}
+{% macro elenco_spese(voci, quale="") %}{% set mov = voci | selectattr("tipo", "equalto", "Movimento") | list %}{% set tornati = voci | selectattr("tipo", "equalto", "Rimborso") | list %}{% set doc = voci | rejectattr("tipo", "in", ["Movimento", "Rimborso"]) | list %}
+{% if doc %}{% if mov %}<h3{% if quale %} id="documenti-{{ quale }}"{% endif %}>{{ "Un documento" if doc | length == 1 else doc | length ~ " documenti" }}</h3>{% endif %}<ul class="elenco">{% for d in doc %}{{ riga(d) }}{% endfor %}</ul>{% endif %}
+{% if mov %}<h3{% if quale %} id="movimenti-{{ quale }}"{% endif %}>{{ "Un movimento" if mov | length == 1 else mov | length ~ " movimenti" }} senza documento</h3><ul class="elenco">{% for x in mov %}{{ riga_movimento(x) }}{% endfor %}</ul>{% endif %}
+{% if tornati %}<h3>{{ "Un rimborso tolto" if tornati | length == 1 else tornati | length ~ " rimborsi tolti" }} dalle spese</h3><ul class="elenco">{% for d in tornati %}{{ riga(d) }}{% endfor %}</ul>{% endif %}{% endmacro %}
+{% macro domanda_movimento(x, suoi, csrf) %}<div class="chiedi-fattura">{% if x.importo_cent < 0 %}<p><strong>È il rimborso di una spesa?</strong></p><p class="aiuto">Con «Sì» diminuisce le spese di {{ (-x.importo_cent) | soldi(x.valuta) }}. Con «No» è un'entrata e non cambia niente.</p>
+<form method="post" action="/movimento/{{ x.movimento }}/costo" class="azioni">{{ gettone(csrf) }}<button name="scelta" value="conta" class="piano">Sì, è un rimborso</button><button name="scelta" value="no" class="piano">No</button></form>
+{% else %}{% for f in suoi %}<p><strong>È la spesa di questo documento?</strong> <a href="/documento/{{ f.id }}">{{ f.titolo }}</a>, {% if f.data %}{{ f.data | giorno }}, {% endif %}{{ f.importo_cent | soldi(f.valuta or "CHF") }}</p>
+<p class="aiuto">Con «Sì» conta solo il documento. Con «No» conta anche questo movimento.</p>
+<form method="post" action="/movimento/{{ x.movimento }}/costo" class="azioni">{{ gettone(csrf) }}<button name="scelta" value="{{ f.id }}" class="piano">Sì, è questa</button><button name="scelta" value="conta" class="piano">No, è un'altra</button></form>{% else %}<form method="post" action="/movimento/{{ x.movimento }}/costo" class="azioni">{{ gettone(csrf) }}<button name="scelta" value="conta" class="piano">È una spesa</button><button name="scelta" value="no" class="piano">Non è una spesa</button></form>{% endfor %}{% endif %}</div>{% endmacro %}
+{% macro collocazioni(d) %}
+{% for area, cat in AREE.items() %}<optgroup label="{{ area }}">{% for c in cat %}<option value="{{ area }}|{{ c }}"{% if d.area == area and d.categoria == c %} selected{% endif %}>{{ c }}</option>{% endfor %}</optgroup>{% endfor %}
+{% endmacro %}

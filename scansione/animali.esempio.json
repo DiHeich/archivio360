@@ -1,0 +1,8 @@
+{
+  "nota": "Copia questo file in animali.json. 'riconosci' sono i modi in cui il nome compare nei documenti: anche il microchip e il numero di polizza.",
+  "animali": [
+    {"nome": "Birba", "specie": "cane", "razza": "beagle", "sesso": "femmina", "riconosci": ["Birba", "900000000000002"]},
+    {"nome": "Argo", "specie": "cane", "razza": "beagle", "sesso": "maschio", "riconosci": ["Argo", "900000000000001"]},
+    {"nome": "Micio", "specie": "gatto", "razza": null, "sesso": "maschio", "riconosci": ["Micio"]}
+  ]
+}

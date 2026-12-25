@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>{% block titolo %}Spese della casa{% endblock %}</title>
+<link rel="stylesheet" href="/statici/stile.css?7"><link rel="stylesheet" href="/statici/pagine-soldi.css?11"><link rel="stylesheet" href="/statici/pagine-casa.css?5"><link rel="icon" href="/statici/icona.svg?2">
+<script src="/statici/portale.js?7" defer></script>
+</head>
+<body class="ospite">
+<a class="salta" href="#corpo">Vai al contenuto</a>
+<header class="testata"><span class="marchio"><img src="/statici/icona.svg?2" alt="" width="28" height="28"><span>Spese della casa</span></span>{% block uscita %}{% endblock %}</header>
+<main id="corpo">{% block corpo %}{% endblock %}</main>
+<div id="nota" role="tooltip" hidden></div>
+</body>
+</html>

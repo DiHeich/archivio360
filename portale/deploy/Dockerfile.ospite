@@ -1,0 +1,12 @@
+FROM python:3.13-slim@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534
+WORKDIR /app
+COPY requisiti-ospite.txt .
+RUN pip install --no-cache-dir -r requisiti-ospite.txt
+# Solo i file di questo sito: il resto del portale non entra nell'immagine.
+COPY portale/__init__.py portale/ospite.py portale/vista_casa.py portale/grafici.py portale/
+COPY portale/modelli/casa_sezioni.html portale/modelli/ospite_*.html portale/modelli/
+COPY portale/statici/stile.css portale/statici/pagine-soldi.css portale/statici/pagine-casa.css portale/statici/portale.js portale/statici/icona.svg portale/statici/dmsans.woff2 portale/statici/youngserif.woff2 portale/statici/
+RUN useradd --uid 10001 --no-create-home ospite && mkdir /vetrina /ospite && chown ospite /vetrina /ospite
+USER ospite
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+CMD ["uvicorn", "--factory", "portale.ospite:crea", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--no-server-header"]

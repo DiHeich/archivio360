@@ -1,0 +1,15 @@
+{% macro prove(f) %}{% if f.fogli or f.da %}<span class="prove">{% for d in f.fogli %}<a href="/documento/{{ d.id }}" title="{{ d.titolo }}">{{ d.data | giorno if d.data else d.titolo }}</a>{% endfor %}{% for x in f.da %}<a href="{{ x.url }}" rel="noreferrer noopener" target="_blank">{{ x.nome }}</a>{% endfor %}</span>{% endif %}{% endmacro %}
+{% macro elenco_frasi(voci) %}<ul class="frasi">{% for f in voci %}<li>{{ f.testo }}{{ prove(f) }}</li>{% endfor %}</ul>{% endmacro %}
+<section id="quadro" class="in-breve" aria-labelledby="titolo-quadro">
+<div class="capo"><h2 id="titolo-quadro">La tua salute in breve</h2><span class="chi">Scritto da Claude il {{ quadro.data | giorno }}</span></div>
+{% if quadro.nuovi %}<p class="superato"><strong>{{ "È arrivato un documento nuovo" if quadro.nuovi == 1 else "Sono arrivati " ~ quadro.nuovi ~ " documenti nuovi" }} dopo questa analisi.</strong> Chiedi a Claude di aggiornarla.</p>{% endif %}
+<p class="attacco">{{ quadro.quadro }}</p>
+<div class="avanti"><h3>Il prossimo passo</h3><p>{{ quadro.passo.testo }}</p>{{ prove(quadro.passo) }}</div>
+<div class="temi">{% for p in quadro.punti %}<details><summary><span class="tema"><strong>{{ p.titolo }}</strong><small>{{ p.natura }}</small></span><span class="detto">{{ p.breve }}<span class="consiglio"><b>Consiglio:</b> {{ p.consiglio }}</span></span></summary>
+<div class="dentro">{{ elenco_frasi(p.dettagli) }}
+<p><b>Perché conta.</b> {{ p.perche }}{{ prove(p) }}</p><p><b>Quando non aspettare.</b> {{ p.attenzione }}</p></div></details>{% endfor %}</div>
+<p class="bene"><b>Che cosa va bene.</b> {{ quadro.bene.testo }}{{ prove(quadro.bene) }}</p>
+<details><summary>Che cosa chiedere al medico ({{ quadro.domande | length }})</summary>{{ elenco_frasi(quadro.domande) }}</details>
+<details><summary>Che cosa non posso valutare ({{ quadro.limiti | length }})</summary>{{ elenco_frasi(quadro.limiti) }}</details>
+<p class="aiuto">È una lettura dei tuoi documenti, non una diagnosi, e non sostituisce il medico. «Scritto dai medici» viene dai referti, «Da discutere con il medico» è una mia osservazione.</p>
+</section>

@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% import "macro.html" as m with context %}
+{% block titolo %}Fatture già pagate{% endblock %}
+{% block stile %}<link rel="stylesheet" href="/statici/pagine-soldi.css?11">{% endblock %}
+{% block corpo %}
+{% macro tabella(righe, gia) %}<table class="pagate"><tbody>{% for d, giorno, mov in righe %}<tr><td><label class="spunta"><input type="checkbox" name="scelte" value="{{ d.id }}"{% if not gia %} checked{% endif %}> <span>{{ d.titolo }}<span class="chi"> {{ d.mittente }}{% if gia %}, ora {{ d.pagato | giorno }}{% endif %}</span></span></label></td><td><a href="/movimento/{{ mov }}">{{ giorno | giorno }}</a></td><td class="n">{{ d.importo_cent | soldi(d.valuta or "") }}</td></tr>{% endfor %}</tbody></table>{% endmacro %}
+<p class="torna"><a href="/movimenti">Tutti i movimenti</a></p>
+<div class="capo"><h1>Fatture già pagate</h1><p>Per queste fatture c'è il pagamento nei movimenti. Finché non confermi, le date restano come sono.</p></div>
+{% if not nuove and not diverse %}<p class="vuoto">Niente da confermare.</p>{% else %}
+<form method="post" action="/movimenti/pagate">{{ m.gettone(csrf) }}
+{% if diverse %}<section><h2>La data è diversa</h2><p>Hanno già un giorno di pagamento. Scegli quelle in cui vuoi mettere il giorno del movimento.</p>{{ tabella(diverse, true) }}</section>{% endif %}
+{% if nuove %}<section><h2>Manca il giorno del pagamento</h2>{{ tabella(nuove, false) }}</section>{% endif %}
+<p class="azioni"><button>Salva le date scelte</button></p></form>{% endif %}
+{% endblock %}

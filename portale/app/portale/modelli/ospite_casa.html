@@ -1,0 +1,11 @@
+{% extends "ospite_base.html" %}{% import "casa_sezioni.html" as s %}
+{% block uscita %}<form method="post" action="/esci"><button class="piano">Esci</button></form>{% endblock %}
+{% block corpo %}
+{% set titolo = {"": "Riepilogo", "energia": "Energia", "spese": "Spese", "regole": "Regole"}[v.sezione] %}
+<h1>{{ titolo }}{% if v.sezione != "regole" and v.anni %} {{ v.quale }}{% endif %}</h1>
+{% if not v.io %}<p class="vuoto">I dati non sono disponibili in questo momento.</p>{% else %}
+<nav class="sezioni" aria-label="Sezioni">{% for dove, nome, k in v.sezioni %}<a href="{{ dove }}{% if k != "regole" %}?anno={{ v.quale }}{% endif %}"{% if k == v.sezione %} aria-current="page"{% endif %}>{{ nome }}</a>{% endfor %}</nav>
+{% if v.sezione != "regole" %}{{ s.anni(v, v.anni, v.quale) }}{% endif %}
+{% if v.sezione == "" %}{{ s.riepilogo(v) }}{% elif v.sezione == "energia" %}{{ s.energia(v) }}{% elif v.sezione == "spese" %}{{ s.spese(v) }}{% else %}{{ s.regole(v) }}{% endif %}
+{% endif %}
+{% endblock %}

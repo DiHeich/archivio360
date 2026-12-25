@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% import "macro.html" as m with context %}
+{% block titolo %}Chiedi{% endblock %}
+{% block stile %}<link rel="stylesheet" href="/statici/pagine-documenti.css?10">{% endblock %}
+{% block corpo %}
+<div class="chiedi chat{% if n %} aperta{% endif %}"><section class="dialogo">
+<h1>Chiedi ai tuoi documenti</h1>
+{% if not messaggi %}<p>Risponde Qwen4, che gira su questo PC: domande e documenti non escono da qui. Può leggere tutto l'archivio, ma non può modificarlo. Può sbagliare: controlla le cifre importanti nei documenti che cita.</p>{% endif %}
+{% for x in messaggi %}<article><p class="domanda">{{ x.domanda }}</p>{% include "risposta.html" %}</article>{% endfor %}
+{% set aperta = messaggi and messaggi[-1].stato in ("attesa", "in_corso") %}
+{% if aperta %}<form method="post" action="/chiedi/{{ n }}/ferma" id="ferma" data-parte="/chiedi/{{ n }}/parte">{{ m.gettone(csrf) }}<button class="piano">Ferma</button></form>
+{% elif spento %}<p class="avviso">Le domande a Qwen4 sono spente. <a href="/impostazioni#assistente">Accendile nelle Impostazioni</a></p>{% else %}<form method="post" action="/chiedi" class="scrivi">{{ m.gettone(csrf) }}{% if n %}<input type="hidden" name="conversazione" value="{{ n }}">{% endif %}
+<label for="testo">{{ "Continua" if n else "La tua domanda" }}</label><div class="casella"><textarea id="testo" name="testo" rows="3" maxlength="4000" required{% if not n %} autofocus{% endif %}></textarea><button>Chiedi</button></div></form>{% endif %}
+{% if not messaggi and not spento %}<ul class="esempi" aria-label="Domande di esempio">{% for e in ["Quanto ho speso per l'auto quest'anno?", "Quali fatture scadono nei prossimi 30 giorni?", "La lavatrice è ancora in garanzia?", "Com'è cambiato il colesterolo negli ultimi anni?"] %}<li><button type="button" class="piano" data-esempio>{{ e }}</button></li>{% endfor %}</ul>{% endif %}
+</section>
+<aside class="storico"><h2>Conversazioni</h2>{% if n %}<p><a class="tasto piano" href="/chiedi">Nuova conversazione</a></p>{% endif %}
+{% if conversazioni %}<ul class="conversazioni">{% for v in conversazioni %}<li><a href="/chiedi/{{ v.id }}"{% if v.id == n %} aria-current="page"{% endif %}>{{ v.titolo }}</a>{% if v.id == n %}{{ m.sicuro("/chiedi/" ~ n ~ "/elimina", csrf, "Elimina questa conversazione", "Domande e risposte non si possono recuperare.", "Sì, elimina") }}{% endif %}</li>{% endfor %}</ul>{% else %}<p class="aiuto">Qui restano le domande già fatte.</p>{% endif %}</aside></div>
+{% endblock %}

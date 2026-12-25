@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block titolo %}Registro{% endblock %}
+{% block stile %}<link rel="stylesheet" href="/statici/pagine-documenti.css?10">{% endblock %}
+{% block corpo %}
+<h1>Registro</h1><p>Ogni lettura e modifica degli agenti, e i permessi, le impostazioni e i documenti che hai spostato tu.</p>
+{% if righe %}<div class="scorri"><table class="registro-doc" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">Quando</th><th role="columnheader">Chi</th><th role="columnheader">Che cosa</th><th role="columnheader">Documento</th><th role="columnheader">Esito</th></tr></thead><tbody role="rowgroup">
+{% for r in righe[:100] %}<tr role="row"><td role="cell">{{ r.ora | ora }}</td><td role="cell">{{ r.chi }}</td><td role="cell">{{ r.azione[:1] | upper }}{{ r.azione[1:] }}</td><td role="cell">{% if r.titolo %}<a href="/documento/{{ r.documento }}">{{ r.titolo }}</a>{% else %}{{ r.documento or "" }}{% endif %}</td><td role="cell">{{ "Riuscito" if r.esito == "ok" else r.esito }}</td></tr>{% endfor %}</tbody></table></div>
+<p class="pagine">{% if da %}<a href="/registro?da={{ da - 100 }}">Più recenti</a>{% endif %}{% if righe | length > 100 %}<a href="/registro?da={{ da + 100 }}">Più vecchi</a>{% endif %}</p>
+{% else %}<p class="vuoto">Ancora nulla da mostrare.</p>{% endif %}
+{% endblock %}

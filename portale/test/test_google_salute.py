@@ -1,0 +1,135 @@
+"""Fitbit e orologi Google dalla Google Health API, con un servizio finto. Persone e numeri tutti inventati."""
+import json
+from datetime import date, timedelta
+
+import httpx
+import pytest
+from test_web import app, csrf, dentro, fuori  # noqa: F401
+from test_withings import ORA, c, pc  # noqa: F401
+
+import google_salute as g
+import letture_corpo
+from portale import corpo
+
+D = lambda x: {"year": x.year, "month": x.month, "day": x.day}
+
+
+def notte(giorno, ore, inizio="22:00:00", durata=8, **altro):
+    a = f"{giorno - timedelta(1)}T{inizio}Z"
+    fine = {"22:00:00": f"{giorno}T06:00:00Z", "23:30:00": f"{giorno - timedelta(1)}T23:50:00Z"}[inizio]
+    return {"dataPointName": "x", "sleep": {"interval": {"startTime": a, "endTime": fine, "endUtcOffset": "7200s"}, "type": "STAGES", "metadata": {"mainSleep": True},
+                                            "summary": {"minutesAsleep": str(int(ore * 60)), "stagesSummary": [{"type": "DEEP", "minutes": "90", "count": "4"}, {"type": "AWAKE", "minutes": "20", "count": "11"}]}} | altro}
+
+
+@pytest.fixture
+def cloud(tmp_path, monkeypatch):
+    x = {"viste": [], "errore": None, "token": {}, "ambiti": " ".join(g.AMBITI), "notti": [notte(date(2031, 8, 2), 7)], "passi": {date(2031, 8, 1): 8430, date(2031, 7, 31): 0, date(2030, 6, 1): 5000},
+         "giorni": {"daily-resting-heart-rate": [{"dailyRestingHeartRate": {"date": D(date(2031, 8, 1)), "beatsPerMinute": "57"}}], "daily-respiratory-rate": [{"dailyRespiratoryRate": {"date": D(date(2031, 8, 1)), "breathsPerMinute": 14.2}}]}}
+    chiavi = {g.QUI.app: ("id-finto", "segreto-finto"), g.QUI.permesso: ("google", "lungo-finto")}
+
+    def request(metodo, via, **k):
+        x["viste"].append((metodo, via, k))
+        r = lambda codice, d: httpx.Response(codice, json=d, request=httpx.Request(metodo, via))
+        assert not k["follow_redirects"]
+        if via == g.GETTONE:
+            return r(400 if "error" in x["token"] else 200, x["token"] or {"access_token": "breve", "refresh_token": "lungo-finto", "scope": x["ambiti"], "expires_in": 3599})
+        assert via.startswith("https://health.googleapis.com/v4/users/me/dataTypes/") and k["headers"]["Authorization"] == "Bearer breve"
+        if x["errore"]:
+            return r(x["errore"][0], {"error": {"details": [{"reason": x["errore"][1]}]}})
+        tipo = via.split("/dataTypes/")[1].split("/")[0]
+        if metodo == "POST":
+            assert k["json"]["dataSourceFamily"] == g.APPARECCHI
+            da, a = (date(**k["json"]["range"][n]["date"]) for n in ("start", "end"))
+            assert 0 < (a - da).days <= 90
+            campo = {"steps": ("steps", "countSum", 1), "distance": ("distance", "millimetersSum", 700)}[tipo]
+            return r(200, {"rollupDataPoints": [{"civilStartTime": {"date": D(q), "time": {}}, campo[0]: {campo[1]: str(n * campo[2])}} for q, n in x["passi"].items() if da <= q < a]})
+        assert k["params"]["dataSourceFamily"] == g.APPARECCHI
+        if tipo != "sleep":
+            return r(200, {"dataPoints": x["giorni"].get(tipo, [])})
+        n = int(k["params"].get("pageToken", 0))
+        return r(200, {"dataPoints": x["notti"][n:n + 1]} | ({"nextPageToken": str(n + 1)} if n + 1 < len(x["notti"]) else {}))
+
+    monkeypatch.setattr(g.httpx, "request", request)
+    monkeypatch.setattr(g, "PAUSA", 0)
+    monkeypatch.setattr(letture_corpo, "DATI", tmp_path / "dati")
+    monkeypatch.setattr(g.segreti_windows, "leggi", chiavi.get)
+    monkeypatch.setattr(g.segreti_windows, "conserva", lambda n, u, p: chiavi.__setitem__(n, (u, p)))
+    monkeypatch.setattr(g.segreti_windows, "togli", lambda n: chiavi.pop(n, None))
+    x["chiavi"] = chiavi
+    return x
+
+
+def test_dal_cloud_alla_pagina(cloud, pc, dentro, c):  # noqa: F811
+    corpo.collegato(c, "google", "Ada Rossi")
+    cloud["notti"].append(notte(date(2031, 8, 2), .25, "23:30:00"))  # dentro la notte lunga: non si somma
+    assert g.QUI.giro(pc, adesso=ORA) == "Lettura riuscita"
+    m = {k: v["google"] for k, v in corpo.misure(c, "Ada Rossi").items()}
+    assert m["sonno"] == [("2031-08-02", 7)] and m["sonno_profondo"] == [("2031-08-02", 1.5)] and m["risvegli"] == [("2031-08-02", 11)]
+    assert m["passi"] == [("2030-06-01", 5000), ("2031-08-01", 8430)]  # zero passi: orologio nel cassetto, il giorno resta vuoto
+    assert m["distanza"][-1] == ("2031-08-01", 5.901) and m["battito_riposo"] == [("2031-08-01", 57)] and m["respiro_sonno"] == [("2031-08-01", 14.2)]
+    assert "8’430" in dentro.get("/salute?persona=Ada&sezione=corpo").text
+
+
+def test_ogni_giro_rilegge_due_settimane(cloud, pc, c):  # noqa: F811
+    corpo.collegato(c, "google", "Ada Rossi")
+    g.QUI.giro(pc, adesso=ORA)
+    corpo.esito_giro(c, "google", "ok")
+    cloud["viste"].clear()
+    g.QUI.giro(pc, adesso=ORA + 6 * 3600)
+    filtri = [k["params"]["filter"] for m, _, k in cloud["viste"] if m == "GET"]
+    assert filtri[0] == 'sleep.interval.civil_end_time >= "2031-07-20"' and filtri[1] == 'daily_resting_heart_rate.date >= "2031-07-20"'
+    assert [k["json"]["range"]["start"] for m, _, k in cloud["viste"] if "json" in k] == [{"date": D(date(2031, 7, 20))}] * 2
+    assert len(corpo.misure(c, "Ada Rossi")["passi"]["google"]) == 2  # la storia resta
+
+
+@pytest.mark.parametrize("codice,motivo,detto,rinnova", [(400, "ACCOUNT_NOT_LINKED", "app Google Health", False), (403, "SERVICE_DISABLED", "attivala", False), (403, "MISSING_OAUTH_SCOPE", "sul PC apri", True), (401, "", "sul PC apri", True), (429, "", "troppe richieste", False), (500, "", "errore 500", False)])
+def test_gli_errori_dicono_che_cosa_fare(cloud, pc, c, monkeypatch, codice, motivo, detto, rinnova):  # noqa: F811
+    corpo.collegato(c, "google", "Ada Rossi")
+    monkeypatch.setattr(letture_corpo.comune, "portale", lambda: pc)
+    cloud["errore"] = codice, motivo
+    g.QUI.prova(True)
+    x = corpo.collegamenti(c)["google"]
+    assert detto in x["errore"] and x["rinnova"] is rinnova
+
+
+def test_permesso_scaduto(cloud, pc, c):  # noqa: F811
+    corpo.collegato(c, "google", "Ada Rossi")
+    cloud["token"] = {"error": "invalid_grant"}
+    with pytest.raises(letture_corpo.Fermo, match="Collega Google Health"):
+        g.QUI.giro(pc, adesso=ORA)
+
+
+def test_collega(cloud, pc, c, monkeypatch, capsys):  # noqa: F811
+    risposte = iter(["", "1"] * 3)
+    monkeypatch.setattr("builtins.input", lambda _: next(risposte))
+    monkeypatch.setattr(letture_corpo.comune, "portale", lambda: pc)
+    monkeypatch.setattr(letture_corpo.autorizza, "codice", lambda *a, **k: "codice-finto")
+    cloud["ambiti"] = g.AMBITI[0]
+    with pytest.raises(SystemExit, match="tutte le caselle"):
+        g.collega()
+    assert not corpo.collegamenti(c)["google"]["acceso"]
+    cloud["ambiti"] = " ".join(g.AMBITI)
+    g.collega()
+    assert corpo.misure(c, "Ada Rossi")["sonno"] and "sette giorni" not in capsys.readouterr().out
+    assert "lungo" not in "".join(f.read_text("utf-8") for f in letture_corpo.DATI.glob("*.json"))
+    cloud["token"] = {"access_token": "breve", "refresh_token": "lungo-2", "scope": cloud["ambiti"], "refresh_token_expires_in": 604799}
+    g.collega()
+    assert "Publish app" in capsys.readouterr().out
+
+
+def test_solo_letture():
+    with pytest.raises(ValueError):
+        g.chiedi("x", "sleep", "batchDelete")
+    assert all(a.endswith(".readonly") for a in g.AMBITI)
+
+
+def test_si_sceglie_la_fonte_del_sonno(cloud, pc, dentro, c):  # noqa: F811
+    corpo.collegato(c, "google", "Ada Rossi")
+    corpo.collegato(c, "withings", "Ada Rossi")
+    g.QUI.giro(pc, adesso=ORA)
+    corpo.ricevi(c, "withings", [["sonno", 1, "2031-08-02", 6.4, False]])
+    pagina = dentro.get("/salute?persona=Ada&sezione=corpo&periodo=tutto").text
+    assert "<strong>6.4</strong>" in pagina and "<strong>7.0</strong>" not in pagina and "Usa questa" in pagina
+    dentro.post("/salute/corpo/fonte", data={"csrf": csrf(dentro), "gruppo": "Sonno", "fonte": "google", "persona": "Ada"}, follow_redirects=False)
+    assert "<strong>7.0</strong>" in dentro.get("/salute?persona=Ada&sezione=corpo&periodo=tutto").text
+    assert json.loads(c.execute("SELECT valore FROM impostazione WHERE chiave='corpo_collegamenti'").fetchone()[0])["google"]["acceso"]

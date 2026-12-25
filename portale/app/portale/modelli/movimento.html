@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% import "macro.html" as m with context %}
+{% block titolo %}{{ x.titolo }}{% endblock %}
+{% block stile %}<link rel="stylesheet" href="/statici/pagine-soldi.css?11">{% endblock %}
+{% block corpo %}
+{% if not ritorno %}<p class="torna"><a href="/movimenti?anno={{ x.data[:4] }}">Tutti i movimenti</a></p>{% endif %}
+<h1>{{ x.titolo }}</h1>
+<p class="somma"><strong>{{ x.importo_cent | abs | soldi(x.valuta) }}</strong> <span>{{ "entrati" if x.importo_cent < 0 else "usciti" }} il {{ x.data | giorno }}, {{ x.conto_nome }}</span></p>
+{% if origine %}<p>Letto da <a href="/documento/{{ origine.id }}">{{ origine.titolo }}</a>.</p>{% endif %}
+<section id="spese"><h2>Nelle spese</h2>
+{% if not attivi %}<p>I movimenti non contano nelle spese. Si accende nelle <a href="/impostazioni#movimenti_spese">Impostazioni</a>.</p>
+{% elif x.esito == "forse" %}<p>Finché non rispondi, non conta.</p>{{ m.domanda_movimento(x, titoli(x.documenti), csrf) }}
+{% else %}<p>{% if x.esito == "documento" %}Conta {{ "il suo documento" if x.documenti | length == 1 else "ognuno dei suoi documenti" }}, non il movimento.{% elif x.esito == "acquisto" %}Conta da qui, sotto «{{ x.categoria }}», {% if x.rata_cent %}ma solo per gli interessi: la rata intera è di {{ x.rata_cent | soldi(x.valuta) }} e il resto riduce il debito.{% else %}perché in archivio non c'è un suo documento.{% endif %}{% elif x.esito == "rimborso" %}È un rimborso: diminuisce le spese.{% else %}{{ STATI[x.esito] }}.{% endif %}{% if x.scelta %} L'hai scelto tu.{% endif %}</p>
+{{ m.rimborsato(rimborsi.ricevuti) }}{% if x.documenti %}<ul class="elenco">{% for d in titoli(x.documenti) %}{{ m.riga(d) }}{% endfor %}</ul>{% endif %}
+<form method="post" action="/movimento/{{ x.movimento }}/costo" class="azioni">{{ m.gettone(csrf) }}{% if x.esito in ("acquisto", "rimborso") %}<button name="scelta" value="no" class="piano">Non contare</button>{% elif x.importo_cent > 0 %}<button name="scelta" value="conta" class="piano">{{ "È un'altra spesa, conta anche questa" if x.esito == "documento" else "Conta come spesa" }}</button>{% elif x.importo_cent < 0 %}<button name="scelta" value="conta" class="piano">È un rimborso, toglilo dalle spese</button>{% endif %}{% if x.scelta %}<button name="scelta" value="" class="piano">Lascia decidere al portale</button>{% endif %}</form>{% endif %}</section>
+{% endblock %}

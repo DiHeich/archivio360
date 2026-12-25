@@ -1,0 +1,12 @@
+fastapi==0.168.4
+starlette==1.11.2
+uvicorn==0.58.0
+httpx==0.29.0
+jinja2==3.1.6
+python-multipart==0.0.37
+itsdangerous==2.2.0
+authlib==1.10.0
+mcp==2.4.0
+tzdata
+openpyxl==3.1.5
+fpdf2==2.9.0

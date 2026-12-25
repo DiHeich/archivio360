@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% import "macro.html" as m with context %}
+{% block titolo %}Valori da confermare{% endblock %}
+{% block stile %}<link rel="stylesheet" href="/statici/pagine-persona.css?16">{% endblock %}
+{% block corpo %}<div class="scheda p-misure">
+<header class="testa-scheda"><p><a href="{{ indietro }}">Torna ai valori da confermare</a></p><h1>{{ quante }} {{ "valore" if quante == 1 else "valori" }} da confermare</h1><p>{{ d.titolo }}{% if d.data %}, {{ d.data | giorno }}{% endif %}</p></header>
+<section class="vista"><iframe src="/documento/{{ d.id }}/file#view=FitH&navpanes=0" title="Documento {{ d.titolo }}"></iframe></section>
+<section class="dati">
+<p class="aiuto">Confronta ogni giorno con il foglio. Puoi correggere un numero prima di confermare. Se il foglio non riporta l'intervallo del laboratorio, il valore entra nel grafico come «senza intervallo».</p>
+{% if dubbi %}<div class="avviso"><p>Punti che si leggono male:</p><ul>{% for t in dubbi %}<li>{{ t }}</li>{% endfor %}</ul></div>{% endif %}
+{% for giorno, misure in giorni.items() %}{% set sicuri = misure | rejectattr("dubbi") | list | length %}<form method="post" action="/salute/misure/{{ d.id }}" class="giorno">{{ m.gettone(csrf) }}
+<h2>{% if giorno %}{{ giorno | giorno }}{% else %}Senza data{% endif %} <span class="chi">{{ misure | length }}</span></h2>
+{% if not giorno %}<label>Data scritta sul foglio <input type="date" name="data" required></label>{% endif %}
+<ul class="da-guardare">{% for x in misure %}<li><label class="nome"><input type="checkbox" name="scelta" value="{{ x.n }}|{{ x.nome }}"{% if not x.dubbi %} checked{% endif %}> <span>{{ x.nome }}</span></label>
+<input name="valore-{{ x.n }}" value="{{ x.valore | numero }}" inputmode="decimal" aria-label="Valore di {{ x.nome }}"><input name="unita-{{ x.n }}" value="{{ x.unita }}" placeholder="unità" aria-label="Unità di {{ x.nome }}, vuota se non è scritta">
+<button class="piano" name="scarta" value="{{ x.n }}|{{ x.nome }}" formnovalidate aria-label="Scarta {{ x.nome }}">Scarta</button>
+{% if x.dubbi %}<p class="chi">Da guardare bene: {{ x.dubbi | join("; ") }}</p>{% endif %}</li>{% endfor %}</ul>
+<button name="conferma" value="1">Conferma quelli spuntati</button>{% if sicuri < misure | length %}<p class="aiuto">Quelli con un dubbio non sono spuntati: spuntali dopo averli guardati.</p>{% endif %}</form>{% endfor %}
+{% if parole %}<section><h2>Risultati a parole</h2><p class="aiuto">Non vanno nei grafici, quindi non serve confermarli.</p><ul class="elenco">{% for x in parole %}<li>{{ x.nome }}: {{ x.valore }}{% if x.data %}, {{ x.data | giorno }}{% endif %}</li>{% endfor %}</ul></section>{% endif %}
+</section></div>{% endblock %}

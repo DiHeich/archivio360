@@ -1,0 +1,40 @@
+{% extends "base.html" %}{% import "macro.html" as m with context %}
+{% block titolo %}Terzo pilastro{% endblock %}
+{% block stile %}<link rel="stylesheet" href="/statici/pagine-soldi.css?11">{% endblock %}
+{% macro tondo(x) %}{{ (x / 100) | round | int | migliaia }}{% endmacro %}
+{% block corpo %}
+<h1>Terzo pilastro</h1>
+{% if not q.polizze %}<p class="vuoto">Non c'è ancora una polizza. Compare da sola quando una spesa fissa attiva, con la data di scadenza, nasce da un documento di «Terzo pilastro».</p>{% else %}
+<dl class="sintesi pilastro">
+<div><dt>Vale oggi</dt><dd><strong>{{ tondo(q.oggi) }}</strong><span class="chi">CHF, secondo le ultime lettere{% if q.riscatto is not none and q.riscatto != q.oggi %}. Chiudendo adesso: {{ tondo(q.riscatto) }}{% endif %}</span></dd></div>
+<div><dt>Versato finora</dt><dd><strong>{{ tondo(q.finora) }}</strong><span class="chi">CHF{% if q.righe | selectattr("da_contratto") | list %}, in parte calcolati dal contratto{% endif %}</span></dd></div>
+{% if q.garantito %}<div><dt>Garantito alla scadenza</dt><dd><strong>{{ tondo(q.garantito) }}</strong><span class="chi">CHF, se continui a versare: in tutto {{ tondo(q.tutto_versato) }}</span></dd></div>{% endif %}
+{% if q.alla_fine %}<div><dt>Stimato alla scadenza</dt><dd><strong>{{ tondo(q.alla_fine) }}</strong><span class="chi">CHF nel {{ q.ultima[:4] }}, con i fondi al {{ q.rendimento }}%</span></dd></div>{% endif %}</dl>
+{% if q.manca %}<p class="avviso">Per la previsione mancano le condizioni di {% for p in q.manca %}<a href="#polizza-{{ p.id }}">{{ p.nome }}</a>{{ ", " if not loop.last }}{% endfor %}.</p>{% endif %}
+
+<section id="andamento"><h2>Anno per anno</h2>
+{% if q.alla_fine %}<nav class="schede" aria-label="Rendimento dei fondi">{% for r in rendimenti %}<a href="/pilastro?fondi={{ r }}#andamento"{% if r == q.rendimento %} aria-current="page"{% endif %}>Fondi al {{ r }}%</a>{% endfor %}</nav>{% endif %}
+{{ grafico }}
+<p class="aiuto">La somma garantita è quella scritta nelle polizze per la scadenza, se tutti i premi vengono pagati. Negli anni in mezzo la parte garantita è calcolata: cresce con l'interesse del contratto fino a quella somma. Fondi ed eccedenze sono una stima: possono rendere di più, di meno o perdere. Gli importi sono prima dell'imposta che si paga quando il capitale viene versato.</p></section>
+
+{% macro riga(x) %}<tr><th scope="row">{{ x.anno }}</th><td class="n">{{ tondo(x.messi) }}{% if x.da_contratto %}*{% endif %}</td><td class="n">{{ tondo(x.versato) }}</td><td class="n largo">{% if x.garantita is not none %}{{ tondo(x.garantita) }}{% endif %}</td><td class="n largo">{% if x.stima is not none %}{{ tondo(x.stima) }}{% endif %}</td><td class="n"><strong>{% if x.valore is not none %}{{ tondo(x.valore) }}{% endif %}</strong>{% if x.calcolato %}*{% endif %}{% for p in x.scade %}<span class="chi">Scade {{ p.nome }}</span>{% endfor %}</td></tr>{% endmacro %}
+{% macro tabella(righe) %}<div class="scorri"><table class="pilastro-anni"><thead><tr><th>CHF</th><th class="n">Versato nell'anno</th><th class="n">Versato in tutto</th><th class="n largo">Parte garantita</th><th class="n largo">Fondi ed eccedenze, stima</th><th class="n">Valore a fine anno</th></tr></thead><tbody>{% for x in righe %}{{ riga(x) }}{% endfor %}</tbody></table></div>{% endmacro %}
+{% set avanti = q.righe | selectattr("futuro") | list %}{% set dietro = q.righe | rejectattr("futuro") | list %}
+<section id="previsione"><h2>Che cosa ti aspetta</h2>{{ tabella(avanti[:10]) }}{% if avanti | length > 10 %}<details><summary>Dal {{ avanti[10].anno }} al {{ avanti[-1].anno }}</summary>{{ tabella(avanti[10:]) }}</details>{% endif %}</section>
+{% if dietro %}<section id="passato"><h2>Com'è andata finora</h2><details><summary>Dal {{ dietro[0].anno }} al {{ dietro[-1].anno }}</summary>{{ tabella(dietro | reverse | list) }}<p class="aiuto">Con l'asterisco: versamenti calcolati dal contratto, perché manca l'attestato, e valori calcolati tra due lettere.</p></details></section>{% endif %}
+
+{% for p in q.polizze %}{% set k = p.condizioni %}<section id="polizza-{{ p.id }}"><h2>{{ p.nome }}</h2>
+<p>{{ p.fornitore }}{% if p.persona %}, {{ p.persona }}{% endif %}. {{ p.premio | soldi(p.valuta) }} {{ ogni[p.ogni] }}, fino al {{ p.fine | giorno }}.</p>
+<table class="storico"><tbody>
+{% if p.ultimo %}<tr><td>Vale oggi</td><td><a href="/documento/{{ p.ultimo.documento }}">Lettera con il valore al {{ p.ultimo.giorno | giorno }}</a></td><td class="n">{{ p.ultimo.totale | soldi(p.valuta) }}</td></tr>{% endif %}
+{% if p.riscatto and p.riscatto.riscatto != p.ultimo.totale %}<tr><td>Chiudendola</td><td><a href="/documento/{{ p.riscatto.documento }}">Valore di riscatto al {{ p.riscatto.giorno | giorno }}</a></td><td class="n">{{ p.riscatto.riscatto | soldi(p.valuta) }}</td></tr>{% endif %}
+<tr><td>Versato finora</td><td>{% if p.da_contratto %}Dal {{ p.da_contratto[0] }} al {{ p.da_contratto[-1] }} calcolato dal contratto{% else %}Dagli attestati e dai pagamenti{% endif %}</td><td class="n">{{ p.finora | soldi(p.valuta) }}</td></tr>
+{% if k.garantito %}<tr><td>Garantito</td><td>{% if p.contratto %}<a href="/documento/{{ p.contratto.id }}">Polizza</a>, il {% else %}Il {% endif %}{{ p.fine | giorno }}</td><td class="n">{{ k.garantito | soldi(p.valuta) }}</td></tr>{% endif %}
+{% if p.alla_fine %}<tr><td>Stimato</td><td>Con fondi ed eccedenze, i fondi al {{ q.rendimento }}%</td><td class="n">{{ (p.alla_fine | sum) | soldi(p.valuta) }}</td></tr>{% endif %}
+{% if k.decesso %}<tr><td>In caso di decesso</td><td>Somma minima per i familiari, prima della scadenza</td><td class="n">{{ k.decesso | soldi(p.valuta) }}</td></tr>{% endif %}
+</tbody></table>
+<details{% if not p.futuro %} open{% endif %}><summary>Condizioni usate per la previsione</summary><form method="post" action="/pilastro/{{ p.id }}" class="modulo campi">{{ m.gettone(csrf) }}{% macro campo(n, nome, tipo="", nota="") %}<label>{{ nome }} <input name="{{ n }}" value="{{ (k[n] if tipo or n == "tasso" else (k[n] | soldi)) if k[n] is not none else "" }}"{% if tipo %} type="{{ tipo }}"{% else %} inputmode="decimal"{% endif %}>{% if nota %}<span class="chi">{{ nota }}</span>{% endif %}</label>{% endmacro %}
+{{ campo("inizio", "Inizio del contratto", "date") }}{{ campo("garantito", "Garantito alla scadenza") }}{{ campo("decesso", "Garantito in caso di decesso") }}{{ campo("tasso", "Interesse garantito, %") }}
+{{ campo("nei_fondi", "Va nei fondi ogni anno", nota="Vuoto se la polizza non ha fondi") }}{{ campo("parte", "Parte garantita già raggiunta", nota="Solo per le polizze con fondi") }}{{ campo("parte_data", "A che giorno", "date") }}
+<p class="azioni"><button class="piano">Salva</button></p></form></details></section>{% endfor %}{% endif %}
+{% endblock %}

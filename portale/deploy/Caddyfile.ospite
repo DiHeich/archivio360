@@ -1,0 +1,11 @@
+{
+	admin off
+	auto_https off
+}
+# Solo il sito delle spese della casa. Non conosce nessun altro indirizzo.
+:8413 {
+	request_body {
+		max_size 10KB
+	}
+	reverse_proxy ospite:8000
+}

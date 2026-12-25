@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% import "macro.html" as m with context %}
+{% block titolo %}Controlla i movimenti{% endblock %}
+{% block stile %}<link rel="stylesheet" href="/statici/pagine-soldi.css?11">{% endblock %}
+{% block corpo %}
+<div class="capo"><h1>Entrate e uscite sono giuste?</h1><p>Il file di {{ conto }} non dice quali importi sono uscite. Ecco come li ho letti: non ho ancora salvato niente.</p></div>
+{% for nome, righe, somma, valuta in gruppi %}<section><h2>{{ nome }}</h2>{% if righe %}<p>{{ righe | length }} {{ "movimento" if righe | length == 1 else "movimenti" }}{% if valuta %}, in tutto {{ somma | soldi(valuta) }}{% endif %}</p>
+<table><tbody>{% for g, testo, n, v in righe[:5] %}<tr><td>{{ testo }}<span class="chi"> {{ g | giorno }}</span></td><td class="n">{{ n | abs | soldi(v) }}</td></tr>{% endfor %}</tbody></table>{% if righe | length > 5 %}<p class="aiuto">Questi sono i primi 5.</p>{% endif %}{% else %}<p class="vuoto">Nessuna.</p>{% endif %}</section>
+{% endfor %}
+<form method="post" action="/movimenti/verso" class="azioni verso">{{ m.gettone(csrf) }}<button name="scelta" value="giusto">Sì, salva così</button> <button name="scelta" value="scambia" class="piano">No, scambia entrate e uscite</button> <button name="scelta" value="annulla" class="piano">Scarta il file</button></form>
+{% endblock %}

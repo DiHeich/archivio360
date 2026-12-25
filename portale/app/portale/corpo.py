@@ -1,0 +1,238 @@
+"""Peso, sonno, attività e temperatura letti da bilance, sensori e orologi. Sono stime degli apparecchi, tenute a parte dagli esami medici.
+
+Ogni collegamento si accende, si assegna a una persona e si regola nelle impostazioni; a leggere è il programma sul PC. Le fonti restano distinte:
+per ogni gruppo ne vale una, scelta dall'utente, senza somme né medie tra apparecchi. Un giorno senza misure resta vuoto.
+"""
+import json
+import math
+from collections import defaultdict
+from datetime import date, timedelta
+
+from . import db, persone
+from .archivio import Rifiutato
+
+FONTI = {"withings": {"nome": "Withings", "programma": "Collega Withings", "gruppi": ("Peso e corpo", "Sonno", "Temperatura", "Pressione")},
+         "google": {"nome": "Google Health", "programma": "Collega Google Health", "gruppi": ("Sonno", "Attività", "Cuore")}}
+OGNI = {1: "Ogni ora", 6: "Ogni 6 ore", 24: "Una volta al giorno"}
+# tipo: (nome, unità, gruppo, decimali, come). «media» si riassume per settimana o mese; «singola» resta com'è, perché una media nasconderebbe il valore alto.
+TIPI = {
+    "peso": ("Peso", "kg", "Peso e corpo", 1, "media"),
+    "grasso_percento": ("Massa grassa", "%", "Peso e corpo", 1, "media"),
+    "muscoli": ("Massa muscolare", "kg", "Peso e corpo", 1, "media"),
+    "acqua": ("Acqua corporea", "kg", "Peso e corpo", 1, "media"),
+    "ossa": ("Massa ossea", "kg", "Peso e corpo", 1, "media"),
+    "grasso_viscerale": ("Grasso viscerale, indice", "", "Peso e corpo", 1, "media"),
+    "battito_bilancia": ("Battito sulla bilancia", "battiti/min", "Peso e corpo", 0, "media"),
+    "onda_polso": ("Velocità dell'onda di polso", "m/s", "Peso e corpo", 1, "media"),
+    "altezza": ("Altezza", "m", "Peso e corpo", 2, "singola"),
+    "sonno": ("Ore di sonno", "ore", "Sonno", 1, "media"),
+    "sonno_profondo": ("Sonno profondo", "ore", "Sonno", 1, "media"),
+    "sonno_rem": ("Sonno REM", "ore", "Sonno", 1, "media"),
+    "risvegli": ("Risvegli", "a notte", "Sonno", 0, "media"),
+    "battito_sonno": ("Battito medio nel sonno", "battiti/min", "Sonno", 0, "media"),
+    "respiro_sonno": ("Respiri nel sonno", "al minuto", "Sonno", 0, "media"),
+    "russare": ("Tempo in cui russi", "min", "Sonno", 0, "media"),
+    "apnee": ("Pause del respiro, stima del sensore", "all'ora", "Sonno", 0, "media"),
+    "passi": ("Passi", "", "Attività", 0, "media"),
+    "distanza": ("Distanza", "km", "Attività", 1, "media"),
+    "battito_riposo": ("Battito a riposo", "battiti/min", "Cuore", 0, "media"),
+    "variabilita_battito": ("Variabilità del battito nel sonno", "ms", "Cuore", 0, "media"),
+    "ossigeno": ("Ossigeno nel sonno", "%", "Cuore", 1, "media"),
+    "temperatura": ("Temperatura", "°C", "Temperatura", 1, "singola"),
+    "pressione_massima": ("Pressione massima", "mmHg", "Pressione", 0, "singola"),
+    "pressione_minima": ("Pressione minima", "mmHg", "Pressione", 0, "singola"),
+}
+GRUPPI = list(dict.fromkeys(t[2] for t in TIPI.values()))
+NEL_GRAFICO = ("peso", "grasso_percento", "sonno", "passi", "battito_riposo")  # gli andamenti che si vedono anche accanto agli esami
+PRIME = ("peso", "grasso_percento", "sonno", "battito_sonno", "passi", "distanza", "battito_riposo", "variabilita_battito", "temperatura", "pressione_massima", "pressione_minima")  # le altre stanno piegate sotto
+PERIODI = {"3": "3 mesi", "12": "Un anno", "tutto": "Tutto"}
+VUOTO = {"acceso": False, "persona": "", "gruppi": None, "ogni": 6, "visto": None, "provato": None, "esito": "", "errore": "", "rinnova": False, "chiesto": False}
+
+
+# ---------- collegamenti ----------
+def collegamenti(c):
+    """{fonte: stato}. La persona segue anche un nome cambiato nelle impostazioni."""
+    salvati, fam = json.loads(db.leggi_impostazione(c, "corpo_collegamenti", "{}")), persone.elenco(c)
+    esito = {}
+    for k, f in FONTI.items():
+        x = VUOTO | salvati.get(k, {})
+        x["persona"] = persone.chi(x["persona"], fam) if x["persona"] else ""
+        x["gruppi"] = list(f["gruppi"]) if x["gruppi"] is None else [g for g in f["gruppi"] if g in x["gruppi"]]
+        esito[k] = x | {"nome": f["nome"], "programma": f["programma"], "tutti": f["gruppi"]}
+    return esito
+
+
+def _segna(c, fonte, **k):
+    if fonte not in FONTI:
+        raise Rifiutato("Questo collegamento non esiste")
+    s = json.loads(db.leggi_impostazione(c, "corpo_collegamenti", "{}"))
+    s[fonte] = s.get(fonte, {}) | k
+    db.scrivi_impostazione(c, "corpo_collegamenti", json.dumps(s, ensure_ascii=False))
+
+
+def regola(c, fonte, acceso, persona, gruppi, ogni):
+    if fonte not in FONTI:
+        raise Rifiutato("Questo collegamento non esiste")
+    if persona not in {f["nome"] for f in persone.elenco(c)}:
+        raise Rifiutato("Scegli di chi sono le misure")
+    if not (gruppi := [g for g in FONTI[fonte]["gruppi"] if g in gruppi]):
+        raise Rifiutato("Scegli almeno un tipo di dati, oppure spegni il collegamento")
+    if ogni not in OGNI:
+        raise Rifiutato("Scegli ogni quanto aggiornare")
+    with db.transazione(c):
+        _segna(c, fonte, acceso=bool(acceso), persona=persona, gruppi=gruppi, ogni=ogni, chiesto=bool(acceso))
+        db.annota(c, db.TU, f"cambiato il collegamento «{FONTI[fonte]['nome']}»: {'acceso' if acceso else 'spento'}")
+
+
+def collegato(c, fonte, persona):
+    """Il programma sul PC ha avuto l'autorizzazione: da qui il collegamento è acceso."""
+    if persona not in {f["nome"] for f in persone.elenco(c)}:
+        raise Rifiutato("Questa persona non è nell'elenco della famiglia")
+    with db.transazione(c):
+        _segna(c, fonte, acceso=True, persona=persona, rinnova=False, errore="", chiesto=True)
+        db.annota(c, db.TU, f"autorizzato il collegamento «{FONTI[fonte]['nome']}»")
+
+
+def chiedi(c, fonte):
+    _segna(c, fonte, chiesto=True)
+
+
+def per_il_pc(c):
+    """Che cosa deve leggere il programma sul PC."""
+    return {k: {n: x[n] for n in ("acceso", "gruppi", "ogni", "chiesto")} | {"letto": bool(x["visto"])} for k, x in collegamenti(c).items()}
+
+
+def esito_giro(c, fonte, esito="", errore="", rinnova=False):
+    ora = db.iso()
+    _segna(c, fonte, provato=ora, esito=str(esito)[:200], errore=str(errore)[:200], rinnova=bool(rinnova), chiesto=False, **({} if errore else {"visto": ora}))
+
+
+def togli(c, fonte):
+    """Cancella le misure di una fonte: restano dal produttore, e ricollegando tornano."""
+    if fonte not in FONTI:
+        raise Rifiutato("Questo collegamento non esiste")
+    with db.transazione(c):
+        n = c.execute("DELETE FROM corpo_misura WHERE fonte=?", (fonte,)).rowcount
+        _segna(c, fonte, acceso=False, visto=None, esito="", errore="", rinnova=False, chiesto=False)
+        db.annota(c, db.TU, f"cancellate le misure di «{FONTI[fonte]['nome']}»")
+    return n
+
+
+# ---------- misure ----------
+def ricevi(c, fonte, misure, tutto=False):
+    """[[tipo, quando, giorno, valore, dubbia]]. Con `tutto` prendono il posto di quelle che c'erano. Una misura corretta dal produttore prende il posto di quella di prima."""
+    x, righe = collegamenti(c).get(fonte), []
+    if not x or not x["acceso"]:
+        raise Rifiutato("Questo collegamento è spento")
+    try:
+        for tipo, quando, giorno, valore, dubbia in misure:
+            if tipo not in TIPI or TIPI[tipo][2] not in x["gruppi"]:
+                continue
+            valore = float(valore)
+            if not math.isfinite(valore) or valore < 0:
+                raise ValueError
+            righe.append((fonte, tipo, int(quando), date.fromisoformat(giorno).isoformat(), valore, int(bool(dubbia))))
+    except (TypeError, ValueError):
+        raise Rifiutato("Le misure non sono valide") from None
+    with db.transazione(c):
+        if tutto and righe:  # una risposta vuota non cancella la storia
+            c.execute("DELETE FROM corpo_misura WHERE fonte=?", (fonte,))
+        c.executemany("""INSERT INTO corpo_misura(fonte,tipo,quando,giorno,valore,dubbia) VALUES(?,?,?,?,?,?)
+                         ON CONFLICT(fonte,tipo,quando) DO UPDATE SET giorno=excluded.giorno, valore=excluded.valore, dubbia=excluded.dubbia""", righe)
+    return len(righe)
+
+
+def scegli_fonte(c, gruppo, fonte):
+    if gruppo not in GRUPPI or fonte not in FONTI:
+        raise Rifiutato("Questa scelta non esiste")
+    db.scrivi_impostazione(c, f"corpo_fonte:{gruppo}", fonte)
+
+
+def misure(c, persona):
+    """{tipo: {fonte: [(giorno, valore)]}} per una persona, senza quelle che l'apparecchio non sa a chi attribuire."""
+    esito = defaultdict(lambda: defaultdict(list))
+    for f, x in collegamenti(c).items():
+        if x["persona"] == persona:
+            for r in c.execute("SELECT tipo, giorno, valore FROM corpo_misura WHERE fonte=? AND NOT dubbia ORDER BY quando", (f,)):
+                if TIPI[r["tipo"]][2] in x["gruppi"]:
+                    esito[r["tipo"]][f].append((r["giorno"], r["valore"]))
+    return esito
+
+
+def ci_sono(c):
+    """I nomi di chi ha almeno una misura."""
+    piene = {r[0] for r in c.execute("SELECT DISTINCT fonte FROM corpo_misura")}
+    return {x["persona"] for k, x in collegamenti(c).items() if k in piene}
+
+
+def _principale(c, gruppo, fonti):
+    scelta = db.leggi_impostazione(c, f"corpo_fonte:{gruppo}")
+    return scelta if scelta in fonti else next(k for k in FONTI if k in fonti)
+
+
+def _passo(giorno, passo):
+    """Il giorno che rappresenta la settimana o il mese."""
+    if passo == "mese":
+        return giorno.replace(day=15)
+    return giorno - timedelta(giorno.weekday()) + timedelta(3) if passo == "settimana" else giorno
+
+
+def medie(punti, passo):
+    """[(giorno, media, quanti giorni)]. Prima la media di ogni giorno, così chi si pesa tre volte non conta il triplo."""
+    giorni, gruppi = defaultdict(list), defaultdict(list)
+    for g, v in punti:
+        giorni[g].append(v)
+    for g, v in giorni.items():
+        gruppi[_passo(date.fromisoformat(g), passo)].append(sum(v) / len(v))
+    return [(g, sum(v) / len(v), len(v)) for g, v in sorted(gruppi.items())]
+
+
+def scrivi(v, tipo):
+    return f"{v:,.{TIPI[tipo][3]}f}".replace(",", "’")
+
+
+def vista(c, persona, periodo="", oggi=None):
+    """Quello che mostra la sezione, un gruppo alla volta."""
+    oggi, tutte = oggi or date.today(), misure(c, persona)
+    ultimi = [f[-1][0] for x in tutte.values() for f in x.values()]
+    if periodo not in PERIODI:
+        periodo = "12" if any(g >= (oggi - timedelta(365)).isoformat() for g in ultimi) or not ultimi else "tutto"
+    primo = date.fromisoformat(min((f[0][0] for x in tutte.values() for f in x.values()), default=oggi.isoformat()))
+    da = primo if periodo == "tutto" else oggi - timedelta(91 if periodo == "3" else 365)
+    passo = "giorno" if (oggi - da).days < 100 else "settimana" if (oggi - da).days < 800 else "mese"
+    gruppi = []
+    for gruppo in GRUPPI:
+        fonti = [k for k in FONTI if any(k in x for t, x in tutte.items() if TIPI[t][2] == gruppo)]
+        if not fonti:
+            continue
+        principale, voci = _principale(c, gruppo, fonti), []
+        for tipo, (nome, unita, g, _, come) in TIPI.items():
+            if g != gruppo or tipo not in tutte:
+                continue
+            fonte = principale if principale in tutte[tipo] else next(iter(tutte[tipo]))
+            punti = tutte[tipo][fonte]
+            dentro = [(x, v) for x, v in punti if da.isoformat() <= x <= oggi.isoformat()]
+            serie = medie(dentro, passo) if come == "media" else [(date.fromisoformat(x), v, 1) for x, v in dentro]
+            voci.append(dict(tipo=tipo, nome=nome, unita=unita, come=come, fonte=FONTI[fonte]["nome"], giorno=punti[-1][0], ultimo=scrivi(punti[-1][1], tipo), serie=serie,
+                             cambio=scrivi(abs(d), tipo) if (d := serie[-1][1] - serie[0][1] if come == "media" and len(serie) > 2 else 0) and round(abs(d), TIPI[tipo][3]) else "", su=d > 0))
+        gruppi.append(dict(nome=gruppo, voci=voci, fonti=fonti, fonte=principale))
+    dubbie = sum(n for f, n in c.execute("SELECT fonte, count(DISTINCT quando) FROM corpo_misura WHERE dubbia GROUP BY fonte").fetchall() if collegamenti(c)[f]["persona"] == persona)
+    return dict(gruppi=gruppi, periodo=periodo, periodi=PERIODI, da=da, a=oggi, passo=passo, dubbie=dubbie)
+
+
+def nel_tempo(c, persona):
+    """Le medie mensili da mettere sotto gli esami, nella forma del loro grafico: [(tipo, [punti])]."""
+    tutte, esito = misure(c, persona), []
+    for tipo in NEL_GRAFICO:
+        if tipo in tutte:
+            nome, unita, gruppo, _, _ = TIPI[tipo]
+            gr = [k for k in FONTI if any(k in x for t, x in tutte.items() if TIPI[t][2] == gruppo)]
+            f = p if (p := _principale(c, gruppo, gr)) in tutte[tipo] else next(iter(tutte[tipo]))
+            esito.append((tipo, [dict(data=g.isoformat(), valore=v, limiti={"minimo": None, "massimo": None}, origine="nessuna", segno="medio",
+                                      nota=f"{nome}: {scrivi(v, tipo)} {unita}, media di {g:%m.%Y} su {n} {'giorno' if n == 1 else 'giorni'}. {FONTI[f]['nome']}, stima dell'apparecchio") for g, v, n in medie(tutte[tipo][f], "mese")]))
+    return esito
+
+
+def da_rinnovare(c):
+    """I collegamenti accesi che non leggono più finché l'utente non li autorizza di nuovo."""
+    return [k for k, x in collegamenti(c).items() if x["acceso"] and x["rinnova"]]

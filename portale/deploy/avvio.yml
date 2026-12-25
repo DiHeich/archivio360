@@ -1,0 +1,6 @@
+# Solo per la prima messa in servizio o il recupero: accende la chiave amministrativa di Pocket ID.
+# Finito, riavviare senza questo file.
+services:
+  pocketid:
+    environment: {STATIC_API_KEY_FILE: /run/secrets/pocketid_api}
+    secrets: [pocketid_cifratura, pocketid_api]

@@ -1,0 +1,7 @@
+{% extends "ospite_base.html" %}{% block titolo %}Entra, spese della casa{% endblock %}
+{% block corpo %}<div class="ingresso"><h1>Entra</h1>
+{% if errore %}<p class="avviso" role="alert">{{ errore }}</p>{% endif %}
+<form method="post" action="/entra"><label>Nome utente <input name="utente" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="60" required autofocus></label>
+<label>Password <input type="password" name="password" autocomplete="current-password" maxlength="200" required></label>
+<label>Codice dell'app di autenticazione <input name="codice" autocomplete="one-time-code" maxlength="40" autocapitalize="characters" required><span class="chi">Senza il telefono, scrivi uno dei codici di recupero.</span></label>
+<button>Entra</button></form></div>{% endblock %}

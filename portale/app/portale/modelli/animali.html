@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% import "macro.html" as m with context %}
+{% macro somma(x) %}{% for v, n in x.items() %}{{ n | soldi(v) }}{% if not loop.last %}, {% endif %}{% else %}{{ 0 | soldi("CHF") }}{% endfor %}{% endmacro %}
+{% block titolo %}Animali{% endblock %}
+{% block stile %}<link rel="stylesheet" href="/statici/pagine-soldi.css?11">{% endblock %}
+{% block corpo %}
+<div class="capo"><h1>Animali</h1><form class="filtri" action="/animali">{% if animale %}<input type="hidden" name="animale" value="{{ animale }}">{% endif %}<select name="anno" aria-label="Anno delle spese">{% for a in anni %}<option{% if a == anno %} selected{% endif %}>{{ a }}</option>{% endfor %}</select><button>Mostra</button></form></div>
+<p>Nel {{ anno }} avete speso <a href="/costi?persona=animali&amp;anno={{ anno }}">{{ somma(totale) }}</a> per gli animali.</p>
+{% if bestie %}<nav class="schede" aria-label="Quale animale">{% for n in [""] + bestie | map(attribute="nome") | list %}<a href="/animali?{{ dict(animale=n, anno=anno) | piene | urlencode }}"{% if n == animale %} aria-current="page"{% endif %}>{{ n or "Tutti" }}</a>{% endfor %}</nav>{% endif %}
+{% for g in gruppi if not animale or g.nome == animale %}<section class="persona-riga"><h2>{{ g.nome or "Insieme o senza nome" }}</h2>{% if g.nome %}<p class="chi">{{ [g.specie, g.razza, g.sesso] | select | join(", ") | capitalize }}</p>{% endif %}
+<dl class="sintesi per-uno bestia">
+<div><dt>Speso nel {{ anno }}</dt><dd>{% if g.speso %}<a href="/animali?{{ dict(animale=g.nome, anno=anno, spese=g.nome or "insieme") | piene | urlencode }}#documenti"><strong>{{ somma(g.speso) }}</strong></a>{% else %}<strong>{{ somma(g.speso) }}</strong>{% endif %}</dd></div>
+<div><dt>Documenti</dt><dd>{% if g.nome %}<a href="/documenti?{{ dict(persona="animali", animale=g.nome) | urlencode }}"><strong>{{ g.documenti }}</strong></a>{% else %}<strong>{{ g.documenti }}</strong>{% endif %}</dd></div>
+<div><dt>Ultimo dal veterinario</dt><dd>{% if g.ultimo %}<a href="/documento/{{ g.ultimo.id }}">{{ g.ultimo.titolo }}</a><span class="chi">{{ g.ultimo.data | giorno }}</span>{% else %}Nessun documento{% endif %}</dd></div>
+</dl></section>{% endfor %}
+{% if fisse %}<section><h2>Assicurazioni e spese fisse</h2><ul class="cose">{% for r in fisse %}<li><a href="/fissi/{{ r.id }}">{{ r.nome }}</a>{% if annuo(r) is not none %} {{ annuo(r) | soldi(r.valuta) }} all'anno{% endif %}{% if r.inizio and r.inizio > oggi %}, dal {{ r.inizio | giorno }}{% endif %}</li>{% endfor %}</ul></section>{% endif %}
+<section id="documenti"><h2>{% if spese %}Spese {% if spese == "insieme" %}insieme o senza nome{% else %}di {{ spese }}{% endif %} nel {{ anno }}{% else %}Documenti{% if animale %} di {{ animale }}{% endif %}{% endif %}, {{ docs | length }}</h2>{% if spese %}<p><a href="/animali?{{ dict(animale=animale, anno=anno) | piene | urlencode }}">Tutti i documenti</a></p>{% endif %}{% if docs %}<ul class="elenco">{% for d in docs[:100] %}{{ m.riga(d) }}{% endfor %}</ul>{% if docs | length > 100 %}<p><a href="/documenti?{{ dict(persona="animali", animale=animale) | piene | urlencode }}">Vedi tutti</a></p>{% endif %}{% else %}<p class="vuoto">Ancora nessun documento. Compaiono qui dopo la lettura delle fatture.</p>{% endif %}</section>
+{% if docs %}<p class="aiuto">Un documento di più animali compare per ognuno. La spesa si conta una volta sola, in «Insieme o senza nome». Se l'animale è sbagliato, apri il documento e correggilo in «Di chi è».</p>{% endif %}
+{% endblock %}

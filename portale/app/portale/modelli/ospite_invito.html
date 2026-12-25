@@ -1,0 +1,11 @@
+{% extends "ospite_base.html" %}{% block titolo %}Attiva l'accesso, spese della casa{% endblock %}
+{% block corpo %}<div class="ingresso"><h1>Attiva il tuo accesso</h1><p>Potrai vedere come si dividono le spese della casa. Il tuo nome utente è <strong>{{ utente }}</strong>.</p>
+{% if errore %}<p class="avviso" role="alert">{{ errore }}</p>{% endif %}
+<form method="post"><h2>1. Scegli una password</h2><input type="hidden" name="nome" value="{{ utente }}" autocomplete="username">
+<label>Password, almeno 12 caratteri <input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="200" required></label>
+<label>Scrivila di nuovo <input type="password" name="ancora" autocomplete="new-password" minlength="12" maxlength="200" required></label>
+<h2>2. Collega l'app di autenticazione</h2><p>Con un'app come Google Authenticator, Microsoft Authenticator o 2FAS inquadra questo codice.</p>
+{{ qr }}
+<p>Se sei già sul telefono, <a href="{{ uri }}">aprilo nell'app</a> oppure copia questa chiave: <code>{{ chiave }}</code></p>
+<label>Codice di 6 cifre che vedi nell'app <input name="codice" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
+<button>Attiva</button></form></div>{% endblock %}

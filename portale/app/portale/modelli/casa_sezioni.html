@@ -1,0 +1,41 @@
+{# Le parti comuni al portale e al sito per l'altro appartamento. `v` viene da vista_casa.quadro. #}
+{% macro chf(v) %}{{ ((v * 100) | round | int) | soldi }}{% endmacro %}
+{% macro anni(v, elenco, scelto) %}<nav class="schede" aria-label="Anno">{% for a in elenco %}<a href="{{ v.via(v.sezione) }}?anno={{ a }}"{% if a == scelto %} aria-current="page"{% endif %}>{{ a }}</a>{% endfor %}</nav>{% endmacro %}
+{% macro due_parti(v, totali) %}{% set tutto = totali | sum %}<dl class="due-parti">{% for chi, classe, x in [(v.io, "mia", totali[0]), (v.altro, "sua", totali[1])] %}<div><dt><i class="campione {{ classe }}"></i>{{ chi }}</dt><dd><strong>{{ chf(x) }}</strong><span class="chi">{% if tutto %}{{ "%.0f" | format(100 * x / tutto) }}%{% endif %}</span></dd></div>{% endfor %}<div><dt>In tutto</dt><dd><strong>{{ chf(tutto) }}</strong><span class="chi">CHF</span></dd></div></dl>{{ v.spartita(totali) }}{% endmacro %}
+{% macro pezzi(v, parti) %}<table><thead><tr><th>CHF</th><th class="n">{{ v.io }}</th><th class="n">{{ v.altro }}</th></tr></thead><tbody>{% for k, nome, come in [("casa", "Appartamento e auto", "quello che segnano i contatori"), ("acqua calda", "Acqua calda", "un terzo della termopompa, diviso per persone"), ("riscaldamento", "Riscaldamento", "due terzi della termopompa, divisi per metri quadri")] %}<tr><th scope="row">{{ nome }} <span class="chi">{{ come }}</span></th><td class="n">{{ chf(parti[0][k]) }}</td><td class="n">{{ chf(parti[1][k]) }}</td></tr>{% endfor %}</tbody></table>{% endmacro %}
+{% macro manca(v) %}<p class="vuoto">Per dividere l'energia del {{ v.quale }} mancano ancora i consumi{% if v.corso and v.corso.mancano %}: {{ v.corso.mancano | join(", ") }}{% endif %}.</p>{% if v.corso and v.corso.acconto %}<h3>Acconto stimato</h3>{{ due_parti(v, v.corso.acconto.totali) }}<p><span class="etichetta">Stima</span> Non è una quota da pagare: divide l'energia del {{ v.quale }} con le percentuali del {{ v.corso.acconto.come }}. Le fatture arrivate fanno CHF {{ chf(v.corso.fatturato) }}{% if v.corso.stima %}, altri CHF {{ chf(v.corso.stima) }} sono {{ v.corso.stima_kwh | round | int }} kWh già usati e non ancora in una fattura{% endif %}.</p>{% endif %}{% endmacro %}
+{% macro provvisoria(v) %}<p><span class="etichetta">Provvisoria</span> Calcolata con la regola del {{ v.regola_del }}, sui consumi letti finora.</p>{% endmacro %}
+{% macro da_confermare(v) %}{% if v.e and v.e.da_confermare %}<p><span class="etichetta">Da confermare</span> La divisione dell'energia del {{ v.quale }} è ancora in verifica.</p>{% endif %}{% if v.e and v.e.prima %}<p><span class="etichetta">Corretta</span> Nel primo conteggio dell'energia del {{ v.quale }} era {{ v.io }} CHF {{ chf(v.e.prima[0]) }} e {{ v.altro }} CHF {{ chf(v.e.prima[1]) }}. I contatori sono stati ricontrollati.{% if v.e.stimati %} Di questi consumi {{ v.e.stimati | round | int }} kWh sono una stima, da confermare.{% endif %}</p>{% endif %}{% endmacro %}
+
+{% macro riepilogo(v, vai={}) %}
+{% if v.per_genere %}<section><h2>Quanto tocca a ognuno</h2>{{ due_parti(v, [v.totali[0] / 100, v.totali[1] / 100]) }}
+<div class="scorri"><table class="voci-casa"><thead><tr><th>Spesa</th><th class="n">Importo</th><th class="n">{{ v.io }}</th><th class="n">{{ v.altro }}</th></tr></thead><tbody>{% for g, x in v.per_genere %}<tr><th scope="row">{% if g == "Energia elettrica" and v.e %}<a href="{{ v.via("energia") }}?anno={{ v.quale }}">{{ g }}</a>{% elif g in vai %}<a href="{{ vai[g] }}">{{ g }}</a>{% else %}{{ g }}{% endif %}</th><td class="n">{{ x[0] | soldi }}</td><td class="n">{{ x[1] | soldi }}</td><td class="n">{{ x[2] | soldi }}</td></tr>{% endfor %}</tbody></table></div>{{ da_confermare(v) }}</section>
+{% elif v.corso and v.corso.conto %}<section><h2>Energia elettrica finora</h2>{{ due_parti(v, v.corso.conto.totali) }}{{ provvisoria(v) }}<p><a href="{{ v.via("energia") }}?anno={{ v.quale }}">Vedi come si arriva a questi importi</a></p></section>
+{% elif v.corso and v.corso.acconto %}<section><h2>Energia elettrica finora</h2>{{ manca(v) }}</section>
+{% else %}<section><h2>Quanto tocca a ognuno</h2><p class="vuoto">Nel {{ v.quale }} non ci sono ancora spese divise.</p></section>{% endif %}
+{% endmacro %}
+
+{% macro energia(v, nota="") %}
+<section><h2>Energia elettrica</h2>
+{% if v.e %}{{ due_parti(v, v.e.totali) }}{{ da_confermare(v) }}
+<div class="accanto-grafico"><div>{{ pezzi(v, v.e.parti) }}<p class="aiuto">{{ v.e.comprati | round | int }} kWh comprati per CHF {{ chf(v.e.costo) }}{% if v.e.comprati %}, {{ "%.1f" | format(100 * v.e.costo / v.e.comprati) }} centesimi al kWh{% endif %}.{% if v.e.senza_mio %} In quest'anno il foglio dà a {{ v.altro }} tutto quello che non è termopompa.{% endif %}</p></div>
+{% if v.g_mesi %}<div><h3>Consumi mese per mese, in kWh</h3>{{ v.g_mesi }}</div>{% endif %}</div>
+{% elif v.corso and v.corso.conto %}{{ due_parti(v, v.corso.conto.totali) }}{{ provvisoria(v) }}
+<div class="accanto-grafico"><div>{{ pezzi(v, v.corso.conto.parti) }}<p class="aiuto">Bollette già arrivate: CHF {{ chf(v.corso.fatturato) }}.{% if v.corso.stima %} Nel totale ci sono anche circa CHF {{ chf(v.corso.stima) }} di energia già usata e non ancora fatturata, al prezzo medio delle bollette dell'anno.{% endif %}</p></div>{% if v.g_mesi %}<div><h3>Consumi mese per mese, in kWh</h3>{{ v.g_mesi }}</div>{% endif %}</div>
+{% else %}{{ manca(v) }}{% if v.g_mesi %}{{ v.g_mesi }}{% endif %}{% endif %}
+{{ nota }}
+</section>
+{% if v.g_sole %}<section><h2>Produzione solare, in kWh</h2>{{ v.g_sole }}</section>{% endif %}
+{% if v.tabella %}<details class="sotto"><summary>Consumi in tabella</summary><div class="scorri"><table><thead><tr><th>kWh</th>{% for k in v.tabella %}<th class="n">{{ k }}</th>{% endfor %}</tr></thead><tbody>{% for i in range(12) %}<tr><th scope="row">{{ v.mesi[i] | capitalize }}</th>{% for x in v.tabella.values() %}<td class="n">{% if x[i] is not none %}{{ x[i] | round | int }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></details>{% endif %}
+{% if v.g_anni %}<section><h2>Energia anno per anno, in CHF</h2>{{ v.g_anni }}</section>{% endif %}
+{% endmacro %}
+
+{% macro spese(v) %}
+{% if v.voci %}<section><h2>Spese divise del {{ v.quale }}</h2><div class="scorri"><table class="voci-casa"><thead><tr><th>Spesa</th><th class="n">Importo</th><th class="n">{{ v.io }}</th><th class="n">{{ v.altro }}</th></tr></thead><tbody>{% for x in v.voci %}<tr><td>{{ x.nome }}</td><td class="n">{{ x.importo | soldi }}</td>{% if x.mia or x.sua %}<td class="n">{{ x.mia | soldi }}</td><td class="n">{{ x.sua | soldi }}</td>{% else %}<td class="n" colspan="2">Entrata</td>{% endif %}</tr>{% endfor %}</tbody></table></div>{{ da_confermare(v) }}</section>
+{% else %}<p class="vuoto">Nel {{ v.quale }} non ci sono ancora spese divise.</p>{% endif %}
+{% endmacro %}
+
+{% macro regole(v) %}
+<section><h2>Come si divide l'energia</h2><ul class="dubbi"><li>Ognuno paga quello che segnano i contatori del suo appartamento e della sua auto.</li><li>Un terzo della termopompa è acqua calda e si divide per persone.</li><li>Due terzi della termopompa sono riscaldamento e si dividono per metri quadri.</li><li>L'energia solare venduta alla rete si divide come la proprietà: {{ v.quota }}% a {{ v.altro }}, {{ 100 - v.quota }}% a {{ v.io }}.</li></ul></section>
+{% if v.regole %}<section><h2>Le percentuali, anno per anno</h2><p>Quanto è toccato a {{ v.io }}. Il resto è di {{ v.altro }}. Più numeri nello stesso anno sono fatture divise in modi diversi, per esempio tassa base e consumo.</p><div class="scorri"><table class="regole-casa"><thead><tr><th>Voce, in %</th>{% for a in v.anni_regole %}<th class="n">{{ a }}</th>{% endfor %}</tr></thead><tbody>{% for g, per in v.regole.items() %}<tr><th scope="row">{{ g }}</th>{% for a in v.anni_regole %}<td class="n">{{ per.get(a, []) | join(", ") }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></section>{% endif %}
+{% endmacro %}

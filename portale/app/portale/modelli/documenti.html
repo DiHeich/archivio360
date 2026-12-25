@@ -1,0 +1,44 @@
+{% extends "base.html" %}{% import "macro.html" as m with context %}
+{% block titolo %}Documenti{% endblock %}
+{% block stile %}<link rel="stylesheet" href="/statici/pagine-documenti.css?10">{% endblock %}
+{% block corpo %}
+<div class="titolo-doc"><h1>Documenti</h1><a class="tasto piano vai-aggiungi" href="#aggiungi" aria-label="Aggiungi documenti">Aggiungi</a></div>
+<form class="cerca pagina-cerca" action="/documenti" role="search">
+  <input type="search" name="q" value="{{ filtri.q or '' }}" placeholder="Cerca nei documenti: luce, lavatrice, vaccino…" aria-label="Cerca nei documenti">
+  {% if filtri.area %}<input type="hidden" name="area" value="{{ filtri.area }}">{% endif %}
+  {% if filtri.solo %}<input type="hidden" name="solo" value="{{ filtri.solo }}">{% endif %}
+  <select name="anno" aria-label="Anno"><option value="">Tutti gli anni</option>{% for a in anni %}<option{% if filtri.anno == a %} selected{% endif %}>{{ a }}</option>{% endfor %}<option value="senza"{% if filtri.anno == "senza" %} selected{% endif %}>Senza data</option></select>
+  {{ m.resta(persona) }}
+  <button>Cerca</button>
+</form>
+{% set altro = dict(q=filtri.q, area=filtri.area, categoria=filtri.categoria, anno=filtri.anno, solo=filtri.solo) %}{% set fuori = esterni | map(attribute="nome") | list %}{% set di_fuori = persona == "altri" or persona in fuori %}{{ m.di_chi(schede, "altri" if di_fuori else persona, "/documenti", altro) }}{% if di_fuori %}{{ m.di_fuori(fuori, persona, "/documenti", altro) }}{% endif %}{% if persona == "animali" and bestie %}<nav class="schede" aria-label="Quale animale">{% for n in [""] + bestie | map(attribute="nome") | list %}<a href="{{ collega(animale=n, da="") }}"{% if n == animale %} aria-current="page"{% endif %}>{{ n or "Tutti gli animali" }}</a>{% endfor %}</nav>{% endif %}
+<nav class="aree filtro-aree" aria-label="Aree">
+  {% for piena in (true, false) %}{% for area in AREE if (conti.get(area, 0) > 0) == piena %}<a href="{{ collega(area='' if filtri.area == area else area, categoria='') }}"{% if not piena and filtri.area != area %} class="vuota"{% endif %}{% if filtri.area == area %} aria-current="true"{% endif %}>{{ area }}<span class="conta">{{ conti.get(area, 0) }}</span></a>{% endfor %}{% endfor %}
+</nav>
+{% if filtri.area in AREE %}<nav class="categorie" aria-label="Categorie">{% for k in AREE[filtri.area] %}<a href="{{ collega(categoria='' if filtri.categoria == k else k) }}"{% if filtri.categoria == k %} aria-current="true"{% endif %}>{{ k }}</a>{% endfor %}</nav>{% endif %}
+
+<div class="due pagina-doc">
+<section>
+  <div class="capo"><h2>{% if filtri %}{{ totale }} {{ "documento" if totale == 1 else "documenti" }}{% else %}Tutti i documenti, dal più recente{% endif %}</h2>{% if filtri %}<a href="/documenti">Togli i filtri</a>{% endif %}</div>
+  {% if trovati %}{% if filtri.q %}<ul class="elenco per-anno">{% for d in trovati %}{{ m.riga(d) }}{% endfor %}</ul>
+  {% else %}{% for d in trovati %}{% if loop.changed((d.data or "")[:4]) %}{% if not loop.first %}</ul>{% endif %}<h3 class="anno-elenco">{{ (d.data or "")[:4] or "Senza data" }}</h3><ul class="elenco per-anno">{% endif %}{{ m.riga(d) }}{% if loop.last %}</ul>{% endif %}{% endfor %}{% endif %}
+  {% if totale > 50 %}<p class="pagine">{% if da %}<a href="{{ collega(da=da - 50) }}">Precedenti</a>{% endif %}<span>{{ da + 1 }}–{{ [da + 50, totale] | min }} di {{ totale }}</span>{% if da + 50 < totale %}<a href="{{ collega(da=da + 50) }}">Successivi</a>{% endif %}</p>{% endif %}
+  {% elif filtri %}<p class="vuoto">Nessun documento corrisponde. Prova con meno parole o togli un filtro.</p>
+  {% else %}<p class="vuoto">L'archivio è vuoto. Aggiungi il primo documento oppure avvia la sincronizzazione dal PC.</p>{% endif %}
+</section>
+<aside class="lato-doc">
+  <form method="post" action="/aggiungi" enctype="multipart/form-data" class="aggiungi" id="aggiungi">{{ m.gettone(csrf) }}
+    <h2><label for="file">Aggiungi documenti</label></h2>
+    <input type="file" name="documenti" id="file" multiple required accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff">
+    <p class="aiuto">PDF, JPEG, PNG o TIFF. Ogni file è un documento.</p>
+    <button>Aggiungi</button>
+  </form>
+  {% if verificare or attesa or mancanti %}<h2>Da controllare</h2>{% if attesa and claude %}<p class="aiuto">I file aggiunti qui li legge Claude: scrivi «fatto» nella conversazione delle scansioni.</p>{% endif %}<ul class="cose">
+    {% if verificare %}<li><a href="/controllare#verificare">{{ verificare }} da verificare</a></li>{% endif %}
+    {% if attesa %}<li><a href="/documenti?solo=attesa">{{ attesa }} in attesa di lettura</a></li>{% endif %}
+    {% if mancanti %}<li><a href="/documenti?solo=mancanti">{{ mancanti }} spariti dal PC</a></li>{% endif %}
+  </ul>{% endif %}
+  <p><a href="/documenti?solo=cestino">Cestino</a></p>
+</aside>
+</div>
+{% endblock %}

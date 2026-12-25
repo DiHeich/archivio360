@@ -1,0 +1,8 @@
+{
+  "nota": "Copia questo file in famiglia.json. 'completo' è il valore scritto nel campo persone, 'riconosci' sono i modi in cui il nome compare nei documenti.",
+  "membri": [
+    {"nome": "Marco", "completo": "Marco Bianchi", "ruolo": "padre e marito", "riconosci": ["Marco"]},
+    {"nome": "Giulia", "completo": "Giulia Serra Bianchi", "ruolo": "madre e moglie", "riconosci": ["Serra", "Giulia Bianchi", "Bianchi Giulia"]},
+    {"nome": "Nico", "completo": "Nico Bianchi", "ruolo": "figlio", "riconosci": ["Nico"]}
+  ]
+}

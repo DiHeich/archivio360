@@ -1,0 +1,7 @@
+numpy==2.5.5
+ocrmypdf==17.15.1
+pillow==13.0.0
+pymupdf==2.3
+zxing-cpp==3.2.2
+fpdf2==2.9.0
+pytest==9.2.0

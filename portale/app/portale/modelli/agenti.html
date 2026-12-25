@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% import "macro.html" as m with context %}
+{% block titolo %}Agenti{% endblock %}
+{% block stile %}<link rel="stylesheet" href="/statici/pagine-documenti.css?10">{% endblock %}
+{% block corpo %}
+<h1>Agenti</h1>
+{% if not accesi_agenti %}<p class="avviso">L'accesso degli agenti è spento: nessuno può leggere l'archivio. <a href="/impostazioni#agenti">Cambia nelle Impostazioni</a></p>{% endif %}
+<p>Un agente è un assistente esterno, come Claude. Legge i documenti solo mentre il suo accesso è acceso, e solo nelle aree che scegli. Il testo che legge arriva al fornitore del suo modello.</p>
+{% if agenti %}{% set accesi = agenti | selectattr("fine") | map(attribute="nome") | list %}<p class="adesso">{% if accesi %}Adesso {{ "ha" if accesi | length == 1 else "hanno" }} accesso: {{ accesi | join(", ") }}.{% else %}Adesso nessun agente ha accesso.{% endif %}</p>{% endif %}
+{% for a in agenti %}<section class="agente agente-doc"><div class="capo"><h2>{{ a.nome }}</h2>{% if a.fine %}<span class="acceso-si">Acceso</span>{% else %}<span class="acceso-no">Spento</span>{% endif %}</div>
+{% if a.fine %}{% set vede = (a.aree | elenco) + (["Dati medici"] if a.medici else []) + (["Documenti per le imposte " ~ a.imposte] if a.imposte else []) %}<dl><dt>Fino al</dt><dd>{{ a.fine | ora }}</dd><dt>Vede</dt><dd>{{ vede | join(", ") }}</dd><dt>Permesso</dt><dd>{{ "Può leggere e modificare" if a.modifica else "Sola lettura" }}</dd></dl>
+<form method="post" action="/agenti/{{ a.id }}/spegni">{{ m.gettone(csrf) }}<button>Spegni adesso</button></form>{% else %}<p>Non può leggere nessun documento.</p>{% endif %}
+{% if accesi_agenti %}<details{% if not a.fine %} open{% endif %}><summary>{{ "Cambia accesso" if a.fine else "Dai accesso" }}</summary><form method="post" action="/agenti/{{ a.id }}/accendi">{{ m.gettone(csrf) }}
+<fieldset><legend>Aree</legend>{% for x in AREE if x != "Salute" %}<label class="scelta"><input type="checkbox" name="aree" value="{{ x }}"> {{ x }}</label>{% endfor %}</fieldset>
+<fieldset><legend>Imposte</legend><label class="scelta-anno">Tutti i documenti raccolti per la dichiarazione, spese mediche comprese (al massimo 8 ore) <select name="imposte_anno"><option value="">No</option>{% for x in anni %}<option>{{ x }}</option>{% endfor %}</select></label></fieldset>
+<fieldset><legend>Dati medici</legend><label class="scelta"><input type="checkbox" name="medici" value="true"> Includi salute, conteggi della cassa malati e costi medici (al massimo 8 ore)</label></fieldset>
+<fieldset><legend>Durata</legend>{% for x in durate %}<label class="scelta"><input type="radio" name="durata" value="{{ x }}"{% if loop.first %} checked{% endif %}> {{ x }}</label>{% endfor %}</fieldset>
+{% if modificabile %}<fieldset><legend>Modifica</legend><label class="scelta"><input type="checkbox" name="modifica" value="true"> Può correggere titolo, mittente, scadenza e parole chiave, e aggiungere note</label></fieldset>{% endif %}
+<button>Accendi</button></form></details>{% endif %}
+<div class="via">{{ m.sicuro("/agenti/" ~ a.id ~ "/revoca", csrf, "Elimina agente", "La sua chiave smette di funzionare per sempre. Per ridargli accesso dovrai crearne uno nuovo.", "Sì, elimina") }}</div></section>{% endfor %}
+<section><h2>Nuovo agente</h2><form method="post" action="/agenti" class="nuovo-agente">{{ m.gettone(csrf) }}<label for="nome">Nome</label><input id="nome" name="nome" required maxlength="60" placeholder="Claude sul PC"><button class="piano">Crea agente</button></form></section>
+{% endblock %}

@@ -1,0 +1,4 @@
+<div class="risposta" data-stato="{{ x.stato }}">{{ mostra(x.risposta) }}
+{% if x.stato in ("attesa", "in_corso") %}<p class="passo" role="status">{{ x.passo or ("Qwen4 sta per rispondere" if acceso else "Qwen4 è spento. Risponderà appena il programma sul PC riparte.") }}</p>
+{% elif x.stato == "errore" %}<p class="errore">{{ x.passo or "Qwen4 non è riuscito a rispondere. Riprova." }}</p>{% elif x.stato == "fermato" %}<p class="aiuto">Fermata.</p>{% endif %}
+{% with letti = titoli(x.letti) %}{% if letti and x.stato == "fatto" %}<p class="fonti">Documenti letti: {% for d in letti %}<a href="/documento/{{ d.id }}">{{ d.titolo }}</a>{% if d.da_verificare %} (da verificare){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}{% endwith %}</div>

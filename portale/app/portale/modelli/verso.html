@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% import "macro.html" as m with context %}
 {% block titolo %}Controlla i movimenti{% endblock %}
-{% block stile %}<link rel="stylesheet" href="/statici/pagine-soldi.css?11">{% endblock %}
+{% block stile %}<link rel="stylesheet" href="/statici/pagine-soldi.css?12">{% endblock %}
 {% block corpo %}
 <div class="capo"><h1>Entrate e uscite sono giuste?</h1><p>Il file di {{ conto }} non dice quali importi sono uscite. Ecco come li ho letti: non ho ancora salvato niente.</p></div>
 {% for nome, righe, somma, valuta in gruppi %}<section><h2>{{ nome }}</h2>{% if righe %}<p>{{ righe | length }} {{ "movimento" if righe | length == 1 else "movimenti" }}{% if valuta %}, in tutto {{ somma | soldi(valuta) }}{% endif %}</p>

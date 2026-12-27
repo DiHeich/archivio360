@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% import "macro.html" as m with context %}
 {% block titolo %}Spese{% endblock %}
-{% block stile %}<link rel="stylesheet" href="/statici/pagine-soldi.css?11">{% endblock %}
+{% block stile %}<link rel="stylesheet" href="/statici/pagine-soldi.css?12">{% endblock %}
 {% block corpo %}
 <div class="capo">{% set filtrato = mese or categoria or mittente %}<h1>{% if categoria or mittente %}{{ [categoria.split(" / ") | last, mittente] | select | join(", ") }}, {% if mese %}{{ mesi[mese - 1] }} {{ quale }}{% elif quale == "senza" %}senza data{% else %}{{ quale }}{% endif %}{% else %}Spese {% if mese %}di {{ mesi[mese - 1] }} {{ quale }}{% elif quale == "senza" %}senza data{% else %}del {{ quale }}{% endif %}{% endif %}</h1>
 <form class="filtri" action="/costi"><select name="anno" aria-label="Anno">{% for a in anni %}<option{% if a == quale %} selected{% endif %}>{{ a }}</option>{% endfor %}<option value="senza"{% if quale == "senza" %} selected{% endif %}>Senza data</option></select>

@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% import "macro.html" as m with context %}{% import "casa_sezioni.html" as s %}
 {% block titolo %}Spese della casa{% endblock %}
-{% block stile %}<link rel="stylesheet" href="/statici/pagine-soldi.css?11"><link rel="stylesheet" href="/statici/pagine-casa.css?6">{% if sezione == "resoconto" %}<link rel="stylesheet" href="/statici/resoconto.css?3">{% endif %}{% endblock %}
+{% block stile %}<link rel="stylesheet" href="/statici/pagine-soldi.css?12"><link rel="stylesheet" href="/statici/pagine-casa.css?6">{% if sezione == "resoconto" %}<link rel="stylesheet" href="/statici/resoconto.css?3">{% endif %}{% endblock %}
 {% macro energia_mia() %}
 {% if foglio %}<p class="aiuto">Dal foglio {{ foglio.file | join(" e ") }}.</p>
 {% if diverso %}<p class="avviso">Nel foglio delle spese divise la stessa energia è divisa in un altro modo: {{ v.io }} {{ diverso[0] | soldi }}, {{ v.altro }} {{ diverso[1] | soldi }}. Va deciso quale vale.</p>{% endif %}

@@ -459,7 +459,7 @@ def gruppi(c):
         per[k].append(m)
     conta, no, suoi = ("conta", "Conta tutti"), ("no", "Non contarne nessuno"), ("documento", "Sono quelli dei documenti")
     testi = {"assicurazioni": ("Assicurazioni", "L'importo è quello di un documento di mesi prima, o quasi uguale. Se sono altri premi, contano.", [suoi, ("conta", "Sono altre spese, conta tutti")]),
-             "altri": ("Altri pagamenti con un documento simile", "Qui ogni caso è diverso: rispondi uno per uno.", []),
+             "altri": ("Altri pagamenti con un documento simile", "Qui ogni caso è diverso: rispondi uno per uno, oppure metti la spunta su più voci e rispondi una volta sola.", []),
              "ordini": ("Ordini permanenti senza destinatario", "La banca non scrive a chi vanno. La risposta vale anche per i prossimi con lo stesso importo.", []),
              "nomi": ("Ordini con scritto solo un nome di famiglia", "Non si vede a chi sono andati i soldi.", [conta, no]),
              "entrate": ("Entrate che forse sono rimborsi", "Un rimborso diminuisce le spese, un'altra entrata non cambia niente.", [("no", "Nessuna è un rimborso")])}
@@ -569,11 +569,11 @@ def mesi(mov, anno):
 
 
 def scegli(c, n, scelta):
-    """Risposta dell'utente: «conta», «no», il documento a cui il movimento appartiene, oppure vuoto per tornare alla regola."""
+    """Risposta dell'utente: «conta», «no», il documento a cui il movimento appartiene (anche uno che il portale non propone), oppure vuoto per tornare alla regola."""
     m = c.execute("SELECT * FROM movimento WHERE id=?", (n,)).fetchone()
     if not m:
         raise Rifiutato("Questo movimento non c'è più")
-    if scelta not in ("conta", "no", "") and scelta not in json.loads(m["documenti"]):
+    if scelta not in ("conta", "no", "") and not c.execute(f"SELECT 1 FROM documento WHERE {VISIBILI} AND id=?", (scelta,)).fetchone():
         raise Rifiutato("Scelta non valida")
     c.execute("UPDATE movimento SET scelta=? WHERE id=?", (scelta or None, n))
     collega(c)

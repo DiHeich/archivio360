@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% import "macro.html" as m with context %}
 {% macro somma(x) %}{% for v, n in x.items() %}{{ n | soldi(v) }}{% if not loop.last %}, {% endif %}{% else %}{{ 0 | soldi("CHF") }}{% endfor %}{% endmacro %}
 {% block titolo %}Animali{% endblock %}
-{% block stile %}<link rel="stylesheet" href="/statici/pagine-soldi.css?11">{% endblock %}
+{% block stile %}<link rel="stylesheet" href="/statici/pagine-soldi.css?12">{% endblock %}
 {% block corpo %}
 <div class="capo"><h1>Animali</h1><form class="filtri" action="/animali">{% if animale %}<input type="hidden" name="animale" value="{{ animale }}">{% endif %}<select name="anno" aria-label="Anno delle spese">{% for a in anni %}<option{% if a == anno %} selected{% endif %}>{{ a }}</option>{% endfor %}</select><button>Mostra</button></form></div>
 <p>Nel {{ anno }} avete speso <a href="/costi?persona=animali&amp;anno={{ anno }}">{{ somma(totale) }}</a> per gli animali.</p>

@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% import "macro.html" as m with context %}
+{% set n = documenti | length %}{% set uno = documenti[0] if n == 1 else none %}{% set singoli = n <= 40 %}
+{% block titolo %}{{ "Modifica un documento" if uno else "Modifica " ~ n ~ " documenti" }}{% endblock %}
+{% block stile %}<link rel="stylesheet" href="/statici/pagine-documenti.css?11">{% endblock %}
+{% block corpo %}
+{% macro campo(d, k, nome, valore, tipo="text") %}<label>{{ nome }} <input type="{{ tipo }}" name="{{ k }}:{{ d.id }}" value="{{ valore }}"{% if k == "importo" %} inputmode="decimal"{% elif k == "mittente" %} list="mittenti"{% endif %}{% if tipo == "text" %} maxlength="128"{% endif %} autocomplete="off"></label><input type="hidden" name="era_{{ k }}:{{ d.id }}" value="{{ valore }}">{% endmacro %}
+<h1>{{ "Modifica un documento" if uno else "Modifica " ~ n ~ " documenti" }}</h1>
+<form method="post" action="/scelti/modifica" class="modifica-tutti">{{ m.gettone(csrf) }}{% for d in documenti %}<input type="hidden" name="scelti" value="d:{{ d.id }}">{% endfor %}
+<section><h2>{{ "Che cosa cambia" if uno else "Per tutti" }}</h2><p>Compila solo quello che vuoi cambiare. Il resto rimane com'è.</p>
+<div class="campi-tutti">
+{% if not uno %}<label>Mittente <input name="mittente" list="mittenti" maxlength="128" autocomplete="off" placeholder="Non cambia"></label>{% endif %}
+<label>Cartella <select name="collocazione"><option value="">Non cambia</option>{{ m.collocazioni({}) }}</select></label>
+<label>Nelle spese <select name="costo"><option value="">Non cambia</option><option value="si">Conta</option><option value="no">Non contare</option><option value="portale">Decide il portale</option></select></label>
+<label>Pagamento <select name="pagato"><option value="">Non cambia</option><option value="si">Pagate, in questa data</option><option value="senza">Pagate, senza data</option><option value="no">Da pagare</option></select></label>
+<label>Data del pagamento <input type="date" name="quando"></label>
+<label>Imposte <select name="fiscale"><option value="">Non cambia</option><option value="si">Serve</option><option value="no">Non serve</option></select></label>
+<label>Anno fiscale <input name="anno" inputmode="numeric" maxlength="4" value="{{ anno }}"></label>
+<label>Voce delle imposte <select name="voce"><option value="">Da scegliere</option>{% for v in voci %}<option>{{ v.nome }}</option>{% endfor %}</select></label></div>
+{% if componenti or bestie %}<fieldset class="persone-tutti"><legend>Di chi {{ "è" if uno else "sono" }}</legend><label class="spunta"><input type="checkbox" name="cambia_persone" value="si"> Cambia le persone con quelle scelte qui</label>
+<div class="spunte">{% for p in componenti %}<label><input type="checkbox" name="nome" value="{{ p.nome }}"> {{ p.breve }}</label>{% endfor %}{% for a in bestie %}<label><input type="checkbox" name="animale" value="{{ a.nome }}"> {{ a.nome }}, {{ a.specie | lower }}</label>{% endfor %}</div>
+<label>Un'altra persona <input name="nuovo" list="fuori" maxlength="80" autocomplete="off"></label><datalist id="fuori">{% for e in esterni | rejectattr("archiviato", "true") %}<option value="{{ e.nome }}">{% endfor %}</datalist><p class="aiuto">Senza nessuna spunta sui nomi {{ "vale" if uno else "valgono" }} per tutta la famiglia.</p></fieldset>{% endif %}
+{% if documenti | selectattr("da_verificare") | list %}<label class="spunta"><input type="checkbox" name="verificati" value="si"> Segna anche come {{ "verificato" if uno else "verificati" }}</label>{% endif %}</section>
+<section><h2>{{ "I suoi dati" if uno else "Uno per uno" }}</h2>{% if singoli %}{% for d in documenti %}<fieldset class="uno-per-uno"><legend><a href="/documento/{{ d.id }}" target="_blank">{{ d.titolo }}</a></legend>
+{{ campo(d, "titolo", "Titolo", d.titolo or "") }}{{ campo(d, "mittente", "Mittente", d.mittente or "") }}{{ campo(d, "data", "Data", d.data or "", "date") }}{{ campo(d, "importo", "Importo" ~ (" in " ~ d.valuta if d.valuta else ""), "%.2f" % (d.importo_cent / 100) if d.importo_cent is not none else "") }}{{ campo(d, "scadenza", "Scadenza", d.scadenza or "", "date") }}</fieldset>{% endfor %}
+{% else %}<p class="aiuto">Titolo, data e importo si correggono uno per uno scegliendo al massimo 40 documenti alla volta.</p><details><summary>I {{ n }} documenti scelti</summary><ul class="cose">{% for d in documenti %}<li><a href="/documento/{{ d.id }}">{{ d.titolo }}</a></li>{% endfor %}</ul></details>{% endif %}</section>
+<datalist id="mittenti">{% for x in mittenti %}<option value="{{ x }}">{% endfor %}</datalist>
+<p class="azioni salva-tutti"><button>Salva le modifiche</button></p></form>
+<section><details class="sicuro"><summary>{{ "Sposta nel cestino" if uno else "Sposta tutti nel cestino" }}</summary><form method="post" action="/scelti/modifica">{{ m.gettone(csrf) }}{% for d in documenti %}<input type="hidden" name="scelti" value="d:{{ d.id }}">{% endfor %}<input type="hidden" name="azione" value="cestino">
+<p>{{ "Il documento va" if uno else "I " ~ n ~ " documenti vanno" }} nel cestino. Da lì si {{ "può" if uno else "possono" }} ripristinare.</p><label class="spunta"><input type="checkbox" name="sicuro" value="si" required> Sì, nel cestino</label><button class="grave">Sposta nel cestino</button></form></details></section>
+{% endblock %}

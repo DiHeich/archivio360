@@ -364,3 +364,49 @@ def test_resoconto_si_corregge_si_filtra_e_si_ordina(vista, app):  # noqa: F811
     g.keyboard.press("Enter")
     g.locator('#anno-2020 [data-campo="anno"].mossa').wait_for()
     assert g.locator(".cifra").inner_text() == saldo
+
+
+def test_i_fondi_del_terzo_pilastro_cambiano_la_stima(vista, app, pl):  # noqa: F811
+    """Il collegamento di una riga deve coprire solo la sua riga, non il resto della pagina."""
+    from test_pilastro import carte, voce
+    from portale import pilastro
+    g, c, a = vista, app.state.c, Archivio(app.state.c, pl)
+    for n, k in enumerate(carte(), 903):
+        a.importa(scheda(n, testo=str(n), **k), pdf(str(n)))
+    fissi.dal_documento(c, a.prendi("DOC-000904"), [voce("333444", "2042-07-01", 200)])
+    pilastro.salva(c, pilastro.polizze(c)[0]["id"], dict(inizio="2022-07-01", garantito="45000", tasso="0.6", parte="7000", parte_data="2025-12-31", nei_fondi="300"))
+    g.goto("/pilastro")
+    for r in (0, 4, 2):
+        g.premi(g.get_by_role("link", name=f"Fondi al {r}%"))
+        g.wait_for_url(re.compile(rf"/pilastro\?fondi={r}"))
+        assert g.locator(".schede [aria-current]").inner_text() == f"Fondi al {r}%"
+    g.wait_for_timeout(600)  # finito il passaggio animato da una pagina all'altra
+    g.premi(g.locator(".storico tr").filter(has_text="Vale oggi").locator("td").first, force=True)
+    g.wait_for_url(re.compile(r"/documento/DOC-000907"))
+
+
+def test_piu_voci_scelte_una_risposta_sola(vista, app):  # noqa: F811
+    from portale import db, impostazioni
+    g, c = vista, app.state.c
+    db.scrivi_impostazione(c, "movimenti_spese", impostazioni.SI)
+    movimenti.importa(c, "Conto Finto", "", [("2025-03-10", f"{x} Finti rata", 700000 + n, "CHF") for n, x in enumerate(("Anna", "Carlo", "Dario", "Elena"))])
+    g.goto("/movimenti?anno=2025&scegli=1")
+    barra, voci = g.locator("[data-barra]"), g.locator("input[name=scelti]")
+    assert barra.is_hidden() and voci.count() == 4
+    voci.nth(0).click()
+    voci.nth(2).click(modifiers=["Shift"])  # con Maiusc si prendono anche quelle in mezzo
+    assert g.locator(".quante").inner_text() == "3 voci scelte" and barra.is_visible()
+    assert g.get_by_role("button", name="Sono i documenti proposti").is_hidden()  # non vale per nessuna
+    g.premi(g.get_by_role("button", name="Non contare"))
+    g.get_by_text("Ultima risposta: 3 voci").wait_for()
+    assert [r[0] for r in c.execute("SELECT count(*) FROM movimento WHERE scelta='no'")] == [3]
+    assert g.evaluate("document.documentElement.scrollWidth") <= g.viewport_size["width"]
+    g.wait_for_timeout(600)
+    g.premi(g.get_by_role("button", name="Annulla"))
+    g.get_by_text("Ultima risposta").wait_for(state="detached")
+    assert not c.execute("SELECT 1 FROM movimento WHERE scelta IS NOT NULL").fetchone()
+    g.goto("/documenti?scegli=1")
+    g.get_by_label("Scegli tutti quelli in questa pagina").check()
+    assert voci.evaluate_all("x => x.every(v => v.checked)")
+    g.premi(g.get_by_role("button", name="Togli le spunte"))
+    assert barra.is_hidden()

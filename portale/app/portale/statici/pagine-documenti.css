@@ -88,7 +88,7 @@
 
 /* da controllare */
 .righe-controllo{list-style:none;padding:0;margin:0}.righe-controllo li{display:flex;justify-content:space-between;align-items:center;gap:1rem 1.5rem;padding:1rem 0}.righe-controllo li+li{border-top:1px solid var(--riga)}
-.righe-controllo li>div:first-child{display:grid;gap:.15rem;min-width:0;overflow-wrap:anywhere}.righe-controllo strong{font-weight:600}.righe-controllo .tasto,.righe-controllo button{flex:none;white-space:nowrap}.righe-controllo .azioni{gap:.5rem;flex:none}
+.righe-controllo li>div:first-of-type{display:grid;gap:.15rem;min-width:0;overflow-wrap:anywhere}.righe-controllo strong{font-weight:600}.righe-controllo .tasto,.righe-controllo button{flex:none;white-space:nowrap}.righe-controllo .azioni{gap:.5rem;flex:none}
 .coppia{background:var(--campo);border-radius:20px;padding:1.4rem 1.5rem}.coppia+.coppia{margin-top:1rem}.fogli{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;margin-bottom:1.25rem}.foglio p{margin-bottom:.6rem}.coppia .azioni{gap:.6rem;flex-wrap:wrap}
 @media (max-width:48rem){.fogli{grid-template-columns:1fr}.righe-controllo li{flex-wrap:wrap}.righe-controllo li:has(>.tasto){flex-wrap:nowrap}.righe-controllo .azioni{flex-wrap:wrap}}
 h1+#doppi,h1+section{margin-top:1.75rem}@media (max-width:48rem){#gia .capo{margin-bottom:.9rem}}
@@ -113,3 +113,13 @@ h1+#doppi,h1+section{margin-top:1.75rem}@media (max-width:48rem){#gia .capo{marg
 .gruppo-dati .stato-sollecito{font-size:1rem}
 #pagamento{scroll-margin-top:5rem}#pagamento form+.aiuto{margin-top:.5rem}
 .impostate fieldset{flex-basis:100%;display:flex;flex-wrap:wrap;gap:.25rem 1.25rem;border:0;margin:0;padding:0}.impostate legend{padding:0;color:var(--quieto)}
+
+/* modificare più documenti insieme */
+.modifica-tutti fieldset{border:0;padding:0;margin:0;min-width:0}.modifica-tutti legend{padding:0;font-weight:600}.campi-tutti,.uno-per-uno{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem}
+.campi-tutti label,.uno-per-uno label,.persone-tutti>label:not(.spunta){display:grid;gap:.35rem;font-size:.93rem;align-content:start}.campi-tutti input,.campi-tutti select,.uno-per-uno input{width:100%}
+.modifica-tutti .persone-tutti{margin-top:1.75rem}.persone-tutti>label:not(.spunta){max-width:22rem;margin:.25rem 0 .5rem}.modifica-tutti .spunta,.sicuro .spunta{display:flex;align-items:center;gap:.6rem;min-height:2.75rem}
+.modifica-tutti .uno-per-uno{grid-template-columns:2fr 1.5fr 1fr .8fr 1fr;padding:1.1rem 0}.uno-per-uno legend{float:left;grid-column:1/-1}.uno-per-uno+.uno-per-uno{border-top:1px solid var(--riga)}.salva-tutti{margin-top:1.5rem}
+@media (max-width:75rem){.campi-tutti,.modifica-tutti .uno-per-uno{grid-template-columns:1fr 1fr}}@media (max-width:30rem){.campi-tutti{grid-template-columns:1fr}.uno-per-uno label:first-of-type{grid-column:1/-1}}
+@media (max-width:48rem){.righe-controllo li:has(>.scegli){flex-wrap:nowrap;gap:.5rem}}
+.righe-controllo li>.scegli+div{flex:1;min-width:0}.modifica-tutti .persone-tutti{display:block}.persone-tutti .spunte{display:flex;flex-wrap:wrap;gap:0 1.25rem;padding-left:1.9rem}.persone-tutti .spunte label{display:inline-flex;align-items:center;gap:.6rem;min-height:2.75rem}
+.cose+section,details+section{margin-top:2.5rem}

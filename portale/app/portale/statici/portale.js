@@ -126,3 +126,33 @@ for (const f of document.querySelectorAll(".voce>.comandi")) {
   for (const e of ["input", "change"]) x.addEventListener(e, guarda);
   addEventListener("pageshow", guarda);
 }
+// Più voci insieme: si contano le spunte e restano solo le risposte che valgono per almeno una di loro.
+const barra = document.querySelector("[data-barra]");
+if (barra) {
+  const modulo = document.getElementById("scelti"), detto = modulo.querySelector(".quante"), togli = modulo.querySelector(".togli"), annulla = barra.querySelector(".annulla");
+  const voci = [...document.querySelectorAll('input[name="scelti"][form="scelti"]')];
+  const gruppi = [...document.querySelectorAll("[data-tutti]")].map(t => ({ t, sue: voci.filter(v => (t.closest("details") || t.closest("section")).contains(v)) }));
+  let ultima = null;
+  const conta = () => {
+    const si = voci.filter(v => v.checked), generi = new Set(si.flatMap(v => v.dataset.generi.split(" ")));
+    detto.textContent = si.length === 1 ? "Una voce scelta" : `${si.length} voci scelte`;
+    for (const b of modulo.querySelectorAll("[data-per]")) b.hidden = !b.dataset.per.split(" ").some(g => generi.has(g));
+    modulo.hidden = !si.length;
+    barra.hidden = !si.length && !annulla;
+    for (const { t, sue } of gruppi) { const n = sue.filter(v => v.checked).length; t.checked = n > 0 && n === sue.length; t.indeterminate = n > 0 && n < sue.length; }
+  };
+  for (const { t, sue } of gruppi) {
+    t.closest("label").hidden = false;
+    t.addEventListener("change", () => { for (const v of sue) v.checked = t.checked; conta(); });
+  }
+  // Con Maiusc si scelgono tutte le voci tra l'ultima spunta e questa.
+  for (const v of voci) v.addEventListener("click", e => {
+    if (e.shiftKey && ultima) { const [a, z] = [voci.indexOf(ultima), voci.indexOf(v)].sort((x, y) => x - y); for (const x of voci.slice(a, z + 1)) x.checked = v.checked; }
+    ultima = v;
+    conta();
+  });
+  togli.hidden = false;
+  togli.addEventListener("click", () => { for (const v of voci) v.checked = false; conta(); });
+  addEventListener("pageshow", conta);
+  conta();
+}

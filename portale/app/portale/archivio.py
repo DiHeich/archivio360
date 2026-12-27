@@ -183,6 +183,7 @@ class Archivio:
     def __init__(self, c, paperless):
         self.c, self.pl = c, paperless
         self.resoconto = {}  # che cosa ha cambiato l'ultima scheda importata, e che cosa no
+        self.rimanda, self._da_rifare = False, False  # con molti documenti insieme i collegamenti si ricalcolano una volta sola, alla fine
 
     # ---------- letture ----------
     def prendi(self, id_):
@@ -199,8 +200,18 @@ class Archivio:
     def _solleciti(self, cambiati):
         from . import acquisti, solleciti  # qui dentro: solleciti usa Rifiutato di questo modulo
         if {"stato", "tipo", "mittente", "importo_cent", "valuta", "data", "titolo", "riassunto", "categoria"} & cambiati.keys():
+            if self.rimanda:
+                self._da_rifare = True
+                return
             solleciti.collega(self.c)
             acquisti.collega(self.c)
+
+    def rifai(self):
+        """Chiude una serie di modifiche fatte con «rimanda»."""
+        rifare, self.rimanda, self._da_rifare = self._da_rifare, False, False
+        if rifare:
+            with db.insieme(self.c):
+                self._solleciti({"stato": None})
 
     def _aperta(self, id_):
         return self.c.execute("SELECT * FROM richiesta WHERE documento=? AND stato='aperta'", (id_,)).fetchone()

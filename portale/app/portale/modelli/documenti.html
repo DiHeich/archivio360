@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% import "macro.html" as m with context %}
 {% block titolo %}Documenti{% endblock %}
-{% block stile %}<link rel="stylesheet" href="/statici/pagine-documenti.css?10">{% endblock %}
+{% block stile %}<link rel="stylesheet" href="/statici/pagine-documenti.css?11">{% endblock %}
 {% block corpo %}
 <div class="titolo-doc"><h1>Documenti</h1><a class="tasto piano vai-aggiungi" href="#aggiungi" aria-label="Aggiungi documenti">Aggiungi</a></div>
 <form class="cerca pagina-cerca" action="/documenti" role="search">
@@ -8,7 +8,7 @@
   {% if filtri.area %}<input type="hidden" name="area" value="{{ filtri.area }}">{% endif %}
   {% if filtri.solo %}<input type="hidden" name="solo" value="{{ filtri.solo }}">{% endif %}
   <select name="anno" aria-label="Anno"><option value="">Tutti gli anni</option>{% for a in anni %}<option{% if filtri.anno == a %} selected{% endif %}>{{ a }}</option>{% endfor %}<option value="senza"{% if filtri.anno == "senza" %} selected{% endif %}>Senza data</option></select>
-  {{ m.resta(persona) }}
+  {{ m.resta(persona) }}{% if scegli %}<input type="hidden" name="scegli" value="1">{% endif %}
   <button>Cerca</button>
 </form>
 {% set altro = dict(q=filtri.q, area=filtri.area, categoria=filtri.categoria, anno=filtri.anno, solo=filtri.solo) %}{% set fuori = esterni | map(attribute="nome") | list %}{% set di_fuori = persona == "altri" or persona in fuori %}{{ m.di_chi(schede, "altri" if di_fuori else persona, "/documenti", altro) }}{% if di_fuori %}{{ m.di_fuori(fuori, persona, "/documenti", altro) }}{% endif %}{% if persona == "animali" and bestie %}<nav class="schede" aria-label="Quale animale">{% for n in [""] + bestie | map(attribute="nome") | list %}<a href="{{ collega(animale=n, da="") }}"{% if n == animale %} aria-current="page"{% endif %}>{{ n or "Tutti gli animali" }}</a>{% endfor %}</nav>{% endif %}
@@ -19,9 +19,9 @@
 
 <div class="due pagina-doc">
 <section>
-  <div class="capo"><h2>{% if filtri %}{{ totale }} {{ "documento" if totale == 1 else "documenti" }}{% else %}Tutti i documenti, dal più recente{% endif %}</h2>{% if filtri %}<a href="/documenti">Togli i filtri</a>{% endif %}</div>
-  {% if trovati %}{% if filtri.q %}<ul class="elenco per-anno">{% for d in trovati %}{{ m.riga(d) }}{% endfor %}</ul>
-  {% else %}{% for d in trovati %}{% if loop.changed((d.data or "")[:4]) %}{% if not loop.first %}</ul>{% endif %}<h3 class="anno-elenco">{{ (d.data or "")[:4] or "Senza data" }}</h3><ul class="elenco per-anno">{% endif %}{{ m.riga(d) }}{% if loop.last %}</ul>{% endif %}{% endfor %}{% endif %}
+  <div class="capo"><h2>{% if filtri %}{{ totale }} {{ "documento" if totale == 1 else "documenti" }}{% else %}Tutti i documenti, dal più recente{% endif %}</h2><p class="comandi-elenco">{% if trovati %}<a href="{{ collega(scegli='' if scegli else '1', da=da) }}">{{ "Chiudi la scelta" if scegli else "Scegli più documenti" }}</a>{% endif %}{% if filtri %}<a href="/documenti">Togli i filtri</a>{% endif %}</p></div>{% if scegli and trovati %}{{ m.tutti("Scegli tutti quelli in questa pagina") }}{% endif %}
+  {% if trovati %}{% if filtri.q %}<ul class="elenco per-anno">{% for d in trovati %}{{ m.riga(d, scegli) }}{% endfor %}</ul>
+  {% else %}{% for d in trovati %}{% if loop.changed((d.data or "")[:4]) %}{% if not loop.first %}</ul>{% endif %}<h3 class="anno-elenco">{{ (d.data or "")[:4] or "Senza data" }}</h3><ul class="elenco per-anno">{% endif %}{{ m.riga(d, scegli) }}{% if loop.last %}</ul>{% endif %}{% endfor %}{% endif %}
   {% if totale > 50 %}<p class="pagine">{% if da %}<a href="{{ collega(da=da - 50) }}">Precedenti</a>{% endif %}<span>{{ da + 1 }}–{{ [da + 50, totale] | min }} di {{ totale }}</span>{% if da + 50 < totale %}<a href="{{ collega(da=da + 50) }}">Successivi</a>{% endif %}</p>{% endif %}
   {% elif filtri %}<p class="vuoto">Nessun documento corrisponde. Prova con meno parole o togli un filtro.</p>
   {% else %}<p class="vuoto">L'archivio è vuoto. Aggiungi il primo documento oppure avvia la sincronizzazione dal PC.</p>{% endif %}
@@ -41,4 +41,5 @@
   <p><a href="/documenti?solo=cestino">Cestino</a></p>
 </aside>
 </div>
+{% if scegli and trovati %}{{ m.barra(csrf, ["ripristina"] if filtri.solo == "cestino" else ["modifica", "verificati", "conta", "no", "portale"], annulla) }}{% endif %}
 {% endblock %}

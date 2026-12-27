@@ -71,6 +71,17 @@ def giorno_pagamento(v):
     return g.isoformat()
 
 
+def segna_pagato(c, d, scelta, giorno=None):
+    """Segna una fattura, con la sua fattura e i solleciti collegati, come pagata («si», con il giorno), «senza» data o da pagare («no»). Restituisce gli altri documenti toccati."""
+    dopo = scelta == "si" and giorno > date.today().isoformat()  # programmata: fino a quel giorno resta da pagare
+    altri = [y for y in stessa_fattura(c, d) if scelta == "no" or y["importo_cent"] <= (d["importo_cent"] or 0)]  # pagata la fattura, le spese di un sollecito restano fuori
+    for x in [d["id"], *(y["id"] for y in altri)]:
+        c.execute("UPDATE documento SET pagato=?, pagato_si=?, pagato_mano=1 WHERE id=?", (giorno if scelta == "si" else None, int(scelta != "no" and not dopo), x))
+    if scelta == "no":  # con il pagamento cade anche la cifra pagata, e la domanda torna
+        c.execute("UPDATE documento SET pagato_cent=NULL, costo=NULL WHERE id=? AND pagato_cent IS NOT NULL", (d["id"],))
+    return altri
+
+
 def programmata(c, d):
     """Il giorno in cui questa fattura, o un suo sollecito, sarà pagata, se è programmato."""
     return next((x["pagato"] for x in (d, *stessa_fattura(c, d)) if x["pagato"] and not x["pagato_si"]), None)

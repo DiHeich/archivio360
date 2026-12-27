@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% import "macro.html" as m with context %}
+{% block titolo %}Abbina a un documento{% endblock %}
+{% block stile %}<link rel="stylesheet" href="/statici/pagine-documenti.css?11">{% endblock %}
+{% block corpo %}
+{% if da_movimento and not ritorno %}<p class="torna"><a href="{{ da_movimento }}">Torna al movimento</a></p>{% endif %}
+<h1>Abbina a un documento</h1>
+<p>Scegli il documento che {{ "questo movimento ha pagato" if righe | length == 1 else "questi " ~ righe | length ~ " movimenti hanno pagato" }}. Nelle spese vale il documento, e {{ "il movimento non conta" if righe | length == 1 else "i movimenti non contano" }} una seconda volta.</p>
+{% macro lista(rr) %}<ul class="cose">{% for x in rr %}<li><a href="/movimento/{{ x.movimento }}">{{ x.titolo }}</a> <span class="chi">{{ x.data | giorno }}, {{ (x.rata_cent or x.importo_cent) | abs | soldi(x.valuta) }}{{ " in entrata" if x.importo_cent < 0 }}, {{ x.conto_nome }}</span></li>{% endfor %}</ul>{% endmacro %}
+{% if righe | length < 6 %}{{ lista(righe) }}{% else %}<details><summary>I {{ righe | length }} movimenti scelti</summary>{{ lista(righe) }}</details>{% endif %}
+<section><h2>{{ "Risultati" if q.strip() else "I più vicini per importo e data" }}</h2>
+<form class="cerca" action="/scelti/abbina" role="search">{% for x in righe %}<input type="hidden" name="scelti" value="m:{{ x.movimento }}">{% endfor %}{% if ritorno %}<input type="hidden" name="ritorno" value="{{ ritorno }}">{% endif %}<input type="search" name="q" value="{{ q }}" placeholder="Cerca un altro documento" aria-label="Cerca un altro documento"><button class="piano">Cerca</button></form>
+{% if proposti %}<form method="post" action="/scelti/abbina">{{ m.gettone(csrf) }}{% for x in righe %}<input type="hidden" name="scelti" value="m:{{ x.movimento }}">{% endfor %}<ul class="righe-controllo">
+{% for d in proposti %}<li><div><strong>{{ d.titolo }}</strong><span class="chi">{{ d.mittente or "Senza mittente" }}{% if d.data %}, {{ d.data | giorno }}{% endif %}{% if d.importo_cent is not none %}, {{ d.importo_cent | soldi(d.valuta or "CHF") }}{% endif %}</span></div><div class="azioni"><a class="tasto piano" href="/documento/{{ d.id }}" target="_blank" aria-label="Apri {{ d.titolo }}">Apri</a><button name="documento" value="{{ d.id }}" class="piano" aria-label="È questo: {{ d.titolo }}">È questo</button></div></li>{% endfor %}</ul></form>{% else %}<p class="vuoto">Nessun documento corrisponde. Prova con altre parole.</p>{% endif %}</section>
+{% endblock %}

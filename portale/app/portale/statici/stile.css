@@ -23,6 +23,8 @@ a{color:inherit;text-underline-offset:.2em;text-decoration-color:color-mix(in sr
 
 /* pannello */
 main{grid-area:1/2/3/3;background:var(--carta);border-radius:var(--r2);margin:.75rem .75rem .75rem 0;padding:3rem max(clamp(1.25rem,4vw,4rem),calc((100% - 72rem)/2)) 5rem;min-width:0}
+/* Su uno schermo molto largo il contenuto resta vicino al menu, invece di finire in mezzo al vuoto. */
+@media (min-width:120rem){main{padding-left:min(calc((100% - 72rem)/2),16rem)}}
 main>*{max-width:72rem}
 h1{font:400 2.4rem/1.15 "Young Serif",Georgia,serif;margin:0 0 1rem;text-wrap:balance;letter-spacing:-.01em}main>h1{margin-bottom:1rem}
 h2{font-size:1.25rem;line-height:1.3;font-weight:650;margin:0 0 .6rem;letter-spacing:-.01em}h3{font-size:1rem;font-weight:650;margin:0 0 .25rem}
@@ -145,3 +147,15 @@ main>.avviso[role=status]{animation:arriva .24s cubic-bezier(.2,.7,.3,1)}.menu-a
 .schede.fuori{display:flex;width:fit-content}
 .chiedi-fattura details{flex-basis:100%;margin:0}.chiedi-fattura details .azioni{margin-top:.2rem}
 .confronto{margin-top:1.5rem}.confronto h3{font-size:1rem;margin:0 0 .25rem}.scelte>li.esito,.solleciti>li.esito,.righe-controllo>li.esito{display:block;border:0;padding:0}.al-posto{margin-block:.5rem 1rem}
+
+/* più voci insieme: la spunta accanto a ognuna, le risposte in una barra in basso */
+.scegli{display:inline-flex;align-items:center;justify-content:center;flex:none;width:2.75rem;height:2.75rem;margin-left:-.75rem;border-radius:var(--r);cursor:pointer}.scegli:hover,.scegli-tutti:hover{background:var(--campo2)}.scegli input,.scegli-tutti input{flex:none}
+.scegli-tutti{display:inline-flex;align-items:center;gap:.6rem;min-height:2.75rem;padding:0 .9rem 0 .85rem;margin-left:-.85rem;border-radius:var(--r);cursor:pointer}.scegli-tutti[hidden]{display:none}.gruppo-scelte{flex-wrap:wrap;gap:.6rem}.gruppo-scelte form{flex-wrap:wrap;gap:.6rem}
+.con-spunta{display:grid;grid-template-columns:2rem minmax(0,1fr);column-gap:.75rem}.con-spunta>*{grid-column:2;min-width:0}.con-spunta>.scegli{grid-column:1;grid-row:1;margin-top:-.6rem}.elenco .con-spunta>.scegli{align-self:center;margin-top:0}.elenco .con-spunta>a{margin-left:0}.elenco .con-spunta>.stato-sollecito{padding-left:1rem}
+.con-spunta:has(.scegli :checked){background:var(--campo);box-shadow:-.75rem 0 var(--campo),.75rem 0 var(--campo)}
+.barra-scelti{position:sticky;bottom:1rem;z-index:4;margin-top:2.5rem;padding:.9rem 1.1rem;background:var(--carta);border:1px solid var(--bordo);border-radius:var(--r2);box-shadow:0 .5rem 2rem rgb(0 0 0/.16)}.barra-scelti[hidden],.barra-scelti form[hidden]{display:none}
+.barra-scelti form{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1.25rem}.barra-scelti p{margin:0;font-weight:550}.barra-scelti .azioni{flex-wrap:wrap;gap:.5rem}.barra-scelti .annulla{justify-content:space-between}.barra-scelti .annulla p{font-weight:450}.barra-scelti .annulla+form:not([hidden]){margin-top:.75rem;padding-top:.75rem;border-top:1px solid var(--riga)}.barra-scelti button[hidden]{display:none}.barra-scelti .togli{background:none;padding-inline:.5rem;text-decoration:underline;text-underline-offset:.2em}
+@media (max-width:48rem){.barra-scelti{bottom:.5rem;padding:.75rem}.barra-scelti .azioni{gap:.4rem}.barra-scelti button{padding-inline:.8rem}}
+.comandi-elenco{display:flex;flex-wrap:wrap;gap:.25rem 1.25rem;margin:0}.da-scegliere td{vertical-align:middle}.da-scegliere td:first-child .scegli{position:relative;z-index:2;vertical-align:middle;margin-right:.25rem}
+@media print{.barra-scelti,.scegli,.scegli-tutti{display:none}}
+@media (max-width:48rem){.da-scegliere td:first-child .scegli{display:flex}}

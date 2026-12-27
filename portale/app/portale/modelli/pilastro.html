@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% import "macro.html" as m with context %}
 {% block titolo %}Terzo pilastro{% endblock %}
-{% block stile %}<link rel="stylesheet" href="/statici/pagine-soldi.css?11">{% endblock %}
+{% block stile %}<link rel="stylesheet" href="/statici/pagine-soldi.css?12">{% endblock %}
 {% macro tondo(x) %}{{ (x / 100) | round | int | migliaia }}{% endmacro %}
 {% block corpo %}
 <h1>Terzo pilastro</h1>
@@ -25,7 +25,7 @@
 
 {% for p in q.polizze %}{% set k = p.condizioni %}<section id="polizza-{{ p.id }}"><h2>{{ p.nome }}</h2>
 <p>{{ p.fornitore }}{% if p.persona %}, {{ p.persona }}{% endif %}. {{ p.premio | soldi(p.valuta) }} {{ ogni[p.ogni] }}, fino al {{ p.fine | giorno }}.</p>
-<table class="storico"><tbody>
+<table class="storico apribili"><tbody>
 {% if p.ultimo %}<tr><td>Vale oggi</td><td><a href="/documento/{{ p.ultimo.documento }}">Lettera con il valore al {{ p.ultimo.giorno | giorno }}</a></td><td class="n">{{ p.ultimo.totale | soldi(p.valuta) }}</td></tr>{% endif %}
 {% if p.riscatto and p.riscatto.riscatto != p.ultimo.totale %}<tr><td>Chiudendola</td><td><a href="/documento/{{ p.riscatto.documento }}">Valore di riscatto al {{ p.riscatto.giorno | giorno }}</a></td><td class="n">{{ p.riscatto.riscatto | soldi(p.valuta) }}</td></tr>{% endif %}
 <tr><td>Versato finora</td><td>{% if p.da_contratto %}Dal {{ p.da_contratto[0] }} al {{ p.da_contratto[-1] }} calcolato dal contratto{% else %}Dagli attestati e dai pagamenti{% endif %}</td><td class="n">{{ p.finora | soldi(p.valuta) }}</td></tr>

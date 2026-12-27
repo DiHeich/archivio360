@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% import "macro.html" as m with context %}
 {% block titolo %}Impostazioni{% endblock %}
-{% block stile %}<link rel="stylesheet" href="/statici/pagine-documenti.css?10">{% endblock %}
+{% block stile %}<link rel="stylesheet" href="/statici/pagine-documenti.css?11">{% endblock %}
 {% macro ancora(nome) %}{{ nome | lower | replace(" ", "-") }}{% endmacro %}
 {% macro quanti(x) %}{% if x.documenti %}{{ x.documenti }} {{ "documento" if x.documenti == 1 else "documenti" }}{% endif %}{% if x.altro %}{{ " e " if x.documenti }}{{ x.altro }} tra spese fisse e conti{% endif %}{% if not x.documenti and not x.altro %}Nessun documento{% endif %}{% endmacro %}
 {% macro campi(genere, x) %}{% if x %}<input type="hidden" name="prima" value="{{ x.nome }}">{% endif %}

@@ -21,10 +21,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as ErroreHttp
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import acquisti, carte, casa, casa_accesso, casa_esporta, chat, config, corpo, costi, db, fissi, grafici, imposte, impostazioni, modifiche, movimenti, panoramica, permessi, persone as famiglia, pilastro, resoconto, resoconto_file, rimborsi, ritorno, salute, solleciti, strumenti, vista_salute
+from . import acquisti, carte, casa, casa_accesso, casa_esporta, chat, config, corpo, costi, db, fissi, grafici, imposte, impostazioni, modifiche, movimenti, panoramica, permessi, persone as famiglia, pilastro, resoconto, resoconto_file, rimborsi, ritorno, salute, scelti as insieme_, solleciti, strumenti, vista_salute
 from .archivio import AREE, Archivio, Rifiutato, anni_fiscali, confronta, da_scheda, medico, ricevi_cartelle, tipo_file, trova, usa_cartelle
 from .costi import MESI
 from .paperless import ErrorePaperless, Paperless, RifiutoPaperless
@@ -352,9 +353,11 @@ def crea(sessione=None, chiave_pc=None, paperless=None, sottofondo=True, percors
     def pagina_controllare(request: Request, c: C):
         doppi = c.execute(panoramica.DOPPI).fetchall()
         q = lambda dove: c.execute(f"SELECT * FROM documento WHERE {dove} ORDER BY aggiunto DESC, id DESC").fetchall()
-        return pagina(request, "controllare", gruppi=acquisti.gruppi(c), titoli=lambda ids: [x for i in ids if (x := c.execute("SELECT * FROM documento WHERE id=?", (i,)).fetchone())], doppi=doppi, fallite=panoramica.fallite(c), errori=q("stato='errore'"),
+        importi = sorted((d for d in costi.righe(c, famiglia.nostro(c)) if costi.conta(d) == "da_confermare"), key=lambda d: (d["data"] or "", d["id"]), reverse=True)
+        return pagina(request, "controllare", annulla=insieme_.annullabile(c), importi=importi, senza_parte=costi.senza_parte, ogni=fissi.OGNI,
+                      fisse=c.execute("SELECT * FROM fisso WHERE stato='attivo' AND controllato=0 ORDER BY persona, tipo, id").fetchall(), gruppi=acquisti.gruppi(c), titoli=lambda ids: [x for i in ids if (x := c.execute("SELECT * FROM documento WHERE id=?", (i,)).fetchone())], doppi=doppi, fallite=panoramica.fallite(c), errori=q("stato='errore'"),
                       verificare=[d for d in q("stato='archiviato' AND da_verificare=1") if d["id"] not in {x["id"] for x in doppi}],
-                      altro=[x for x in panoramica.da_sistemare(c) if not x[2].startswith("/controllare")],
+                      altro=[x for x in panoramica.da_sistemare(c) if not x[2].startswith("/controllare") and x[2] not in ("/costi#confermare", "/fissi")],
                       gia=c.execute("""SELECT g.id, g.titolo, g.data, g.mittente, g.motivo, g.trovato, g.documento, d.titolo AS presente FROM doppione g
                                        LEFT JOIN documento d ON d.id=g.documento WHERE g.stato='nuovo' ORDER BY g.id DESC""").fetchall())
 
@@ -363,6 +366,82 @@ def crea(sessione=None, chiave_pc=None, paperless=None, sottofondo=True, percors
         n = acquisti.scegli_gruppo(c, gruppo, scelta)
         db.annota(c, db.TU, f"risposta data per {n} movimenti", None)
         return torna(request, "/controllare#movimenti", f"Risposta salvata per {n} movimenti." if n > 1 else "Risposta salvata.")
+
+    # ---------- più voci insieme ----------
+    def partenza(request):
+        """La pagina da cui si sono scelte le voci, per tornarci dopo."""
+        u = urlsplit(request.headers.get("referer", ""))
+        return ritorno.valido(f"{u.path}?{u.query}") or (u.path if re.fullmatch(r"/movimento/\d+", u.path) else "/controllare")
+
+    @app.post("/scelti", dependencies=modulo)
+    def rispondi_insieme(request: Request, c: C, azione: Annotated[str, Form()], scelti: Annotated[list[str], Form()] = []):
+        da = partenza(request)
+        s = insieme_.leggi(c, scelti)
+        if azione in ("abbina", "modifica"):
+            voci = [f"m:{m['id']}" for m in s.movimenti] if azione == "abbina" else [f"d:{d['id']}" for d in s.documenti]
+            if not voci:
+                raise Rifiutato("Scegli almeno un movimento" if azione == "abbina" else "Scegli almeno un documento")
+            return RedirectResponse(f"/scelti/{azione}?" + urlencode({"scelti": voci, "ritorno": da}, doseq=True), 303)
+        if azione in insieme_.RISPOSTE:
+            detto = insieme_.rispondi(c, s, azione)
+        elif azione in ("giuste", "finite"):
+            detto = insieme_.spese_fisse(c, s, azione == "giuste")
+        elif azione in insieme_.AZIONI:
+            detto = insieme_.archivia(c, pl, s, azione)
+        else:
+            raise HTTPException(404)
+        return torna(request, da, detto)
+
+    @app.post("/scelti/annulla", dependencies=modulo)
+    def annulla_insieme(request: Request, c: C):
+        return torna(request, partenza(request), insieme_.annulla(c))
+
+    @app.get("/scelti/abbina", response_class=HTMLResponse, dependencies=pagina_)
+    def pagina_abbina(request: Request, c: C, scelti: Annotated[list[str], Query()] = [], q: str = ""):
+        s = insieme_.leggi(c, scelti)
+        if not s.movimenti:
+            raise Rifiutato("Scegli almeno un movimento")
+        trovati = [d for d in filtra(c, q[:200], "", "", "", "") if d["stato"] in ("archiviato", "mancante")]
+        mm = {m["id"]: m for m in s.movimenti}
+        righe = acquisti.righe(c, dove=f"m.id IN ({','.join('?' * len(mm))})", val=tuple(mm))
+        return pagina(request, "abbina", righe=righe, q=q[:200], proposti=trovati[:50] if q.strip() else insieme_.vicini(c, s.movimenti, trovati), da_movimento=f"/movimento/{s.movimenti[0]['id']}" if len(mm) == 1 else "")
+
+    @app.post("/scelti/abbina", dependencies=modulo)
+    def abbina_insieme(request: Request, c: C, documento: Annotated[str, Form()], scelti: Annotated[list[str], Form()] = []):
+        s = insieme_.leggi(c, scelti)
+        detto = insieme_.abbina(c, s, documento)
+        dove = request.state.ritorno or (f"/movimento/{s.movimenti[0]['id']}" if len(s.movimenti) == 1 else "/controllare")
+        request.state.ritorno = ""
+        return torna(request, dove, detto)
+
+    @app.get("/scelti/modifica", response_class=HTMLResponse, dependencies=pagina_)
+    def pagina_modifica(request: Request, c: C, scelti: Annotated[list[str], Query()] = []):
+        dd = insieme_.leggi(c, scelti).documenti
+        if not dd:
+            raise Rifiutato("Scegli almeno un documento")
+        anno = insieme_.anno_di_molti(dd)
+        return pagina(request, "modifica", documenti=dd, anno=anno, voci=imposte.regole(c, anno)["voci"], componenti=famiglia.attivi(famiglia.famiglia(c)), bestie=famiglia.attivi(famiglia.animali(c)),
+                      mittenti=[r[0] for r in c.execute("SELECT mittente FROM documento WHERE mittente IS NOT NULL GROUP BY mittente ORDER BY count(*) DESC LIMIT 200")])
+
+    @app.post("/scelti/modifica", dependencies=modulo)
+    async def modifica_insieme(request: Request):
+        f, c = await request.form(), db.apri(percorso_db)
+
+        def fai():
+            s = insieme_.leggi(c, f.getlist("scelti"))
+            if f.get("azione") == "cestino":
+                if f.get("sicuro") != "si":
+                    raise Rifiutato("Per spostarli nel cestino metti la spunta di conferma. Non ho toccato niente")
+                return insieme_.archivia(c, pl, s, "cestino") + " Da lì si possono ripristinare."
+            return insieme_.modifica(c, pl, s, {k: v for k, v in f.items() if isinstance(v, str)}, f.getlist("nome"), f.getlist("animale"))
+        try:
+            detto = await run_in_threadpool(fai)
+        except Rifiutato as e:  # niente rinvio: con «Indietro» si ritrova il modulo com'era compilato
+            return pagina_errore(request, f"{e}. Torna indietro: quello che hai scritto è ancora lì.", 422)
+        finally:
+            c.close()
+        dove, request.state.ritorno = request.state.ritorno or "/documenti", ""
+        return torna(request, dove, detto)
 
     @app.get("/controllare/gia/{n}", dependencies=pagina_)
     def file_doppione(n: int, c: C):
@@ -388,7 +467,7 @@ def crea(sessione=None, chiave_pc=None, paperless=None, sottofondo=True, percors
         return torna(request, "/controllare", "Tolta dall'elenco. Il file resta sul PC.")
 
     @app.get("/documenti", response_class=HTMLResponse, dependencies=pagina_)
-    def documenti(request: Request, c: C, q: str = "", area: str = "", categoria: str = "", anno: str = "", solo: str = "", persona: str = "", animale: str = "", da: Annotated[int, Query(le=10**9)] = 0):
+    def documenti(request: Request, c: C, q: str = "", area: str = "", categoria: str = "", anno: str = "", solo: str = "", persona: str = "", animale: str = "", scegli: bool = False, da: Annotated[int, Query(le=10**9)] = 0):
         trovati = filtra(c, q[:200], area, categoria, anno, solo)
         fam = famiglia.elenco(c)
         persona = famiglia.scelta(persona, fam, {e["nome"] for e in famiglia.esterni(c)})
@@ -400,8 +479,8 @@ def crea(sessione=None, chiave_pc=None, paperless=None, sottofondo=True, percors
         n = lambda dove: c.execute(f"SELECT count(*) FROM documento WHERE {dove}").fetchone()[0]
         filtri = {k: v for k, v in {"q": q, "area": area, "categoria": categoria, "anno": anno, "solo": solo, "persona": persona, "animale": animale}.items() if v}
         return pagina(request, "documenti", trovati=trovati[da:da + 50], totale=len(trovati), da=da, filtri=filtri, conti=conti,
-                      persona=persona, bestie=famiglia.animali(c), animale=animale,
-                      collega=lambda **k: "/documenti?" + urlencode({x: y for x, y in {**filtri, **k}.items() if y}),
+                      persona=persona, bestie=famiglia.animali(c), animale=animale, scegli=scegli, annulla=insieme_.annullabile(c) if scegli else None,
+                      collega=lambda **k: "/documenti?" + urlencode({x: y for x, y in {**filtri, "scegli": "1" if scegli else "", **k}.items() if y}),
                       anni=[r[0] for r in c.execute("SELECT DISTINCT substr(data,1,4) a FROM documento WHERE data IS NOT NULL ORDER BY a DESC")],
                       verificare=n("da_verificare=1 AND stato='archiviato'"), attesa=n("stato IN ('attesa','errore')"), mancanti=n("stato='mancante'"),
                       )
@@ -511,11 +590,8 @@ def crea(sessione=None, chiave_pc=None, paperless=None, sottofondo=True, percors
                 return torna(request, f"/documento/{id_}#pagamento", "Scrivi quando l'hai pagata, o quando sarà pagata. Se non lo sai, scegli «Non ricordo la data».")
             giorno_ = date.today().isoformat() if scelta == "oggi" or not quando else panoramica.giorno_pagamento(quando)
             dopo = scelta not in ("no", "senza") and giorno_ > date.today().isoformat()  # programmata: fino a quel giorno resta da pagare
-            insieme = ", insieme alla fattura e ai solleciti collegati" if (altri := [y for y in panoramica.stessa_fattura(c, d) if scelta == "no" or y["importo_cent"] <= (d["importo_cent"] or 0)]) else ""  # pagata la fattura, le spese di un sollecito restano fuori
-            for x in [id_, *(y["id"] for y in altri)]:
-                c.execute("UPDATE documento SET pagato=?, pagato_si=?, pagato_mano=1 WHERE id=?", (None if scelta in ("no", "senza") else giorno_, int(scelta != "no" and not dopo), x))
-            if scelta == "no":  # con il pagamento cade anche la cifra pagata, e la domanda torna
-                c.execute("UPDATE documento SET pagato_cent=NULL, costo=NULL WHERE id=? AND pagato_cent IS NOT NULL", (id_,))
+            altri = panoramica.segna_pagato(c, d, scelta if scelta in ("no", "senza") else "si", giorno_)
+            insieme = ", insieme alla fattura e ai solleciti collegati" if altri else ""
             detto = f"Segnata come da pagare{insieme}." if scelta == "no" else f"Segnata come pagata{insieme}, senza data." if scelta == "senza" else f"Pagamento programmato per il {giorno(giorno_)}{insieme}. Quel giorno passa da sola a pagata." if dopo else f"Segnata come pagata il {giorno(giorno_)}{insieme}."
         else:
             raise HTTPException(404)
@@ -707,12 +783,12 @@ def crea(sessione=None, chiave_pc=None, paperless=None, sottofondo=True, percors
         return concludi(request, c, prima if in_elenco else f"/movimento/{n}", "Scelta salvata.", None if in_elenco else n, "costo", aspettava)
 
     @app.get("/movimenti", response_class=HTMLResponse, dependencies=pagina_)
-    def pagina_movimenti(request: Request, c: C, anno: str = "", chi: str = "", solo: str = "", conto: Annotated[int, Query(ge=0, le=10**9)] = 0):
+    def pagina_movimenti(request: Request, c: C, anno: str = "", chi: str = "", solo: str = "", scegli: bool = False, conto: Annotated[int, Query(ge=0, le=10**9)] = 0):
         uno = c.execute("SELECT * FROM conto WHERE id=?", (conto,)).fetchone()
         conto = uno["id"] if uno else 0
         anni = [r[0] for r in c.execute("SELECT DISTINCT substr(data,1,4) FROM movimento WHERE ? IN (0,conto) ORDER BY 1 DESC", (conto,))]
         quale = anno if anno in anni else anni[0] if anni else ""
-        return pagina(request, "movimenti", da_segnare=len(acquisti.da_segnare(c)), conto=uno, conti=conti(c), persone=[f["nome"] for f in famiglia.attivi(famiglia.elenco(c))], anni=anni, quale=quale, chi=chi, esercenti=movimenti.per_esercente(c, quale),
+        return pagina(request, "movimenti", scegli=scegli, annulla=insieme_.annullabile(c) if scegli else None, da_segnare=len(acquisti.da_segnare(c)), conto=uno, conti=conti(c), persone=[f["nome"] for f in famiglia.attivi(famiglia.elenco(c))], anni=anni, quale=quale, chi=chi, esercenti=movimenti.per_esercente(c, quale),
                       solo=solo if solo == "senza" else "", attivi=acquisti.attivi(c), righe=[m for m in c.execute("""SELECT m.*, k.nome conto_nome FROM movimento m JOIN conto k ON k.id=m.conto WHERE substr(m.data,1,4)=? AND (?='' OR m.esercente=?)
                                          AND (?<>'senza' OR m.esito IN ('giro','contanti') AND m.importo_cent>0) AND ? IN (0,m.conto) ORDER BY m.data DESC LIMIT 500""", (quale, chi, chi, solo, conto)) if solo != "senza" or acquisti.nascosto(m)])
 

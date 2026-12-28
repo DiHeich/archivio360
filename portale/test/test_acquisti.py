@@ -331,3 +331,18 @@ def test_carta_con_il_nome_della_banca(c):  # noqa: F811
 def test_un_accredito_qualunque_resta_un_entrata(c):  # noqa: F811
     conto(c, (G, "Ditta Finta, suo pagamento di marzo", -900))
     assert set(stati(c).values()) == {"entrata"}
+
+
+@pytest.mark.parametrize("mittente, testo, suo", [
+    ("Ufficio dei Restauri Finti", "Bar dei Sogni Finti, Paese CH", False),  # una preposizione in comune
+    ("Ufficio dei Restauri Finti", "Restauri Finti Paese", True),
+    ("Solare24 Sagl", "SOLARE SERVICE STATION, Paese DE", False),  # il numero fa parte del nome
+    ("Solare24 Sagl", "Pagamento a favore di: Solare24 Sagl Paese", True),
+    ("Aldina Finti Rossini", "Twint [carta 9999] - Addebito carta - BIANCHINI, ALDINA>+41000000000 CH - 10.03.2026 09:00", False),  # solo il nome di battesimo
+    ("Aldina Finti Rossini", "Twint [carta 9999] - Addebito carta - ROSSINI, ALDINA>+41000000000 CH - 10.03.2026 09:00", True),
+    ("Aldina Finti Rossini", "Pagamento a favore di: Aldina Rossini 1000 Paese", True)])
+def test_fornitore_da_una_parola_in_comune(c, doc, mittente, testo, suo):  # noqa: F811
+    doc(1, importo=777.10, data="2023-02-20", mittente=mittente)
+    c.execute("UPDATE documento SET area='Casa', categoria='Lavori e manutenzione'")
+    conto(c, (G, testo, 31.45))
+    assert (c.execute("SELECT mittente, area FROM movimento").fetchone()[:] == (mittente, "Casa")) is suo

@@ -38,7 +38,7 @@ NUMERO = re.compile(r"\bfattura\s*(?:n\.?|nr\.?)?\s*:?\s*(\d{2,})\b", re.I)
 RATE = re.compile(r"\b(rat[ae]|acconto|acconti|a saldo|parziale)\b", re.I)
 CAMBIO = {"EUR": (0.88, 1.14), "USD": (0.76, 1.04), "GBP": (1.02, 1.4), "PLN": (0.19, 0.28)}  # franchi per una unità, dal 2018
 GENERICHE = set("""ufficio centro studio servizi servizio service cassa banca bank money card online shop store svizzera schweiz suisse switzerland swiss italia international società societa
-assicurazione assicurazioni versicherung versicherungen farmacia ristorante garage comune città cantone ticino repubblica clinica ospedale dottor city info hotel park shop market parking centre center express point dal del con per san della delle dello degli gmbh sagl group gruppo
+assicurazione assicurazioni versicherung versicherungen farmacia ristorante garage comune città cantone ticino repubblica clinica ospedale dottor city info hotel park shop market parking centre center express point dal del con per san della delle dello degli dei dai dagli dalla alla alle allo agli nel nella sul sulla gmbh sagl group gruppo
 lugano bellinzona locarno mendrisio chiasso nice paris milano roma como varese bergamo amsterdam berlin london consulenza immobiliare energia energy""".split())
 TERMINALE = re.compile(r"^(?:pax|wal|lsp|nyx|sumup)\s*\*\s*|^scan2pay\s*:\s*", re.I)  # chi incassa per il negozio: non è il nome del negozio
 ESTERO = re.compile(r"(?<![\d.,'])(\d[\d'.]*,\d\d|\d[\d']*\.\d\d) ([A-Z]{3})\b")
@@ -50,6 +50,7 @@ ORDINE = re.compile(r"^pagamento a favore di\b", re.I)
 PERMANENTE = re.compile(r"^ordine permanente\W*$", re.I)  # senza scrivere a chi va
 IMPOSTE = re.compile(r"\b(?:ufficio esazione|ufficio (?:di |circondariale di )?tassazione|steueramt|steuerverwaltung|imposta (?:cantonale|comunale|federale))\b", re.I)
 PRESTITO = re.compile(r"\binteressi addebitati nel (\d{4}) sono CHF (\d[\d'’]*\.\d\d)", re.I)
+PRIVATO = re.compile(r"\b[^\W\d_]+, [^,>\d]+>\+\d{6,}")  # con TWINT una persona è «COGNOME, NOME>+telefono»
 CODA = re.compile(r"\s+-\s+\d\d\.\d\d\.\d{4}(?: \d\d:\d\d)?$")
 DOPO, PRIMA = 10, 120  # una fattura si paga fino a 120 giorni dopo la sua data; la data può anche essere di poco successiva
 
@@ -66,7 +67,7 @@ def _giorni(a, b):
 @lru_cache(5000)
 def _nome(mittente):
     """Le parole che distinguono un'azienda; quelle corte solo se vengono per prime."""
-    parole = [p for p in re.findall(r"[^\W\d_]{3,}", mittente.casefold()) if p not in GENERICHE]
+    parole = [p for p in re.findall(r"[^\W_]+", mittente.casefold()) if len(re.sub(r"\d", "", p)) > 2 and p not in GENERICHE]  # «Nome24» non è «Nome»
     return [p for p in parole if len(p) > 4 or p == parole[0]], parole[:1]
 
 
@@ -374,7 +375,8 @@ def _chi(c):
             t = fissa.casefold()
         if IMPOSTE.search(t):  # può essere un'imposta o una multa: senza il documento non si sa
             return "Ufficio esazione" if "esazione" in t else (m["esercente"] or t[:40]).title(), "Imposte", "Imposte da verificare"
-        suoi = next((dd for dd in noti.values() if _stesso(dd[0], t, solo_prima=True)), None)
+        persona = PRIVATO.search(m["descrizione"])  # un nome o un cognome in comune non basta: ne servono due
+        suoi = next((dd for dd in noti.values() if _stesso(dd[0], t, solo_prima=True) and (not persona or len(_parole(t) & _parole(dd[0]["mittente"].casefold())) > 1)), None)
         if t.startswith("comune di ") and suoi and any(d["area"] == "Imposte" for d in suoi):  # al Comune si pagano anche le imposte
             return suoi[0]["mittente"], "Imposte", "Imposte da verificare"
         if not suoi:

@@ -23,13 +23,14 @@ from .archivio import Rifiutato
 STATI = {"acquisto": "Conta", "rimborso": "Toglie dalle spese", "documento": "Conta il documento", "forse": "Da abbinare", "carta": "Non conta: paga la carta", "giro": "Non conta: ricarica o trasferimento",
          "contanti": "Non conta: prelievo", "ipoteca": "Non conta: manca il preavviso con gli interessi", "prestito": "Non conta: restituisce un prestito", "entrata": "Non conta: entrata", "escluso": "Non conta: l'hai scelto tu"}
 CONTANO, SENZA_DETTAGLIO = ("acquisto", "rimborso"), ("giro", "contanti")
-COSTI_CARTA = re.compile(r"^(?:spese:|tax:|concessione limite|client fees|interessi debitori|tariffa di sollecito|tassa annua|commissione|correzione dell['’]importo arrotondato|transazione in chf \(estero\))", re.I)  # quello che la carta fa pagare per sé
+COSTI_CARTA = re.compile(r"^(?:spese:|tax:|concessione limite|client fees|interess[ei] debitor[ei]|spese di elaborazione|tariffa di sollecito|tassa annua|commissione|correzione dell['’]importo arrotondato|transazione in chf \(estero\))", re.I)  # quello che la carta fa pagare per sé
 SCONOSCIUTA = ("Carte e conti", "Senza documento")
 VISIBILI = "stato IN ('archiviato','mancante')"
 TIPI = ("Fattura", "Scontrino", "Ricevuta", "Richiamo", "Decisione")
 CARTA_PAGATA = re.compile(r"\b(viseca|cembra(?! ?pay)|swisscard|mastercard|visa|cumulus|american express|paycard|topcard|carta di credito|kreditkarte|corn[eè]r ?card)\b", re.I)
 NON_CARTA = re.compile(r"\b(leasing|prestito|carta di debito|debit card|(?:visa|mastercard) debit|debit mastercard)\b", re.I)
 PAGAMENTO = re.compile(r"\b(pagament\w*|versament\w*|zahlung|einzahlung|payment|paiement|accredito lsv|addebito diretto)\b", re.I)
+GRAZIE = re.compile(r"^(?:il )?(?:suo|vostro) (?:pagamento|versamento)\b.*\bgrazie\b|^ihre zahlung\b.*\bdanke\b|^votre paiement\b.*\bmerci\b|^your payment\b.*\bthank", re.I)  # così l'elenco di una carta chiama la sua fattura pagata
 GIRO = re.compile(r"\b(revolut|moneysend|giroconto|trasferimento|conto proprio|kontoübertrag|virement interne|wise|n26|top.?up|ricarica (?:carta|conto|prepagata|twint)|(?:lsv|twi)\b.*\btwint)\b", re.I)
 RICARICA = re.compile(r"\b(revolut|moneysend|wise|n26|top.?up|twint|ricarica)\b", re.I)
 CONTANTI = re.compile(r"\b(prelievo|prelevamento|atm|bargeldbezug|cash (?:withdrawal|advance))\b", re.I)
@@ -114,6 +115,8 @@ def _fuori(m, sulla_carta):
     t = pulito(m["descrizione"])
     if m["importo_cent"] == 0:
         return "giro"
+    if m["importo_cent"] < 0 and GRAZIE.search(t):  # anche se il conto ha il nome della banca e non quello della carta
+        return "carta"
     if sulla_carta:
         return "carta" if m["importo_cent"] < 0 and PAGAMENTO.search(t) else "giro" if GIRO.search(t) else "contanti" if CONTANTI.search(t) else None
     return "carta" if CARTA_PAGATA.search(t) and not NON_CARTA.search(t) else "giro" if GIRO.search(t) else "contanti" if CONTANTI.search(t) else None
@@ -514,13 +517,22 @@ def _emittente(t):
     return "Cembra" if x & {"cembra", "cumulus"} else "Viseca" if x & {"viseca", "visa"} else min(x).capitalize() if x else None
 
 
+def _ricevuto(m):
+    """La fattura pagata, vista dall'elenco della carta: non dice niente sugli acquisti."""
+    return m["esito"] == "carta" and m["importo_cent"] < 0
+
+
 def senza_elenco(mov):
     """[(carta, valuta, pagato, manca)]: quanto è stato pagato dal conto a ogni carta e quanto di quello non si ritrova nei suoi acquisti."""
     pagato, noto = defaultdict(int), defaultdict(int)
+    pagamenti, di_chi = [m for m in mov if m["esito"] == "carta" and m["importo_cent"] > 0], defaultdict(Counter)
+    for m in mov:  # una carta con il nome della sola banca: chi la emette lo dice il pagamento uscito dal conto
+        if _ricevuto(m) and not carte.CARTA.search(m["conto_nome"]):
+            di_chi[m["conto_nome"]].update({_emittente(p["titolo"]) for p in pagamenti if (p["importo_cent"], p["valuta"]) == (-m["importo_cent"], m["valuta"]) and abs(_giorni(p["data"], m["data"])) <= 7} - {None})
     for m in mov:
-        if carte.CARTA.search(m["conto_nome"]):
+        if carte.CARTA.search(m["conto_nome"]) or di_chi.get(m["conto_nome"]):
             if m["esito"] != "carta":
-                noto[_emittente(m["conto_nome"]), m["valuta"]] += m["importo_cent"]
+                noto[_emittente(m["conto_nome"]) or di_chi[m["conto_nome"]].most_common(1)[0][0], m["valuta"]] += m["importo_cent"]
         elif m["esito"] == "carta":
             pagato[_emittente(m["titolo"]), m["valuta"]] += m["importo_cent"]
     return sorted(((k, v, n, n - max(0, noto[k, v])) for (k, v), n in pagato.items() if k and n - max(0, noto[k, v]) >= 5000), key=lambda x: -x[3])
@@ -553,7 +565,7 @@ def segna_pagate(c, scelte):
 
 def periodi(mov):
     """[(conto, dal, al)]: i giorni per cui ci sono i movimenti. Più di un mese senza niente è un periodo che manca."""
-    esito = []
+    esito, mov = [], [m for m in mov if not _ricevuto(m)]
     for conto in sorted({m["conto_nome"] for m in mov}):
         for g in sorted({m["data"] for m in mov if m["conto_nome"] == conto}):
             if esito and esito[-1][0] == conto and _giorni(g, esito[-1][2]) <= 31:
@@ -565,7 +577,7 @@ def periodi(mov):
 
 def mesi(mov, anno):
     """I mesi di quell'anno in cui ci sono movimenti, da 1 a 12."""
-    return {int(m["data"][5:7]) for m in mov if m["data"][:4] == str(anno)}
+    return {int(m["data"][5:7]) for m in mov if m["data"][:4] == str(anno) and not _ricevuto(m)}
 
 
 def scegli(c, n, scelta):

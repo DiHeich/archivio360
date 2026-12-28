@@ -314,3 +314,20 @@ def test_anno_incompleto_e_risparmio(c, dentro, doc):  # noqa: F811
     p = dentro.get("/costi?anno=2026").text
     assert "Il 2026 è incompleto." in p and "sono risparmio" in p and totale(c) == 62000
     assert "è incompleto" not in dentro.get("/costi?anno=2026&mese=3").text
+
+
+def test_carta_con_il_nome_della_banca(c):  # noqa: F811
+    """L'elenco della carta scrive «Suo pagamento - Grazie»: non è un'entrata, e i giorni con solo quello restano senza acquisti."""
+    conto(c, ("2026-01-08", "LSV Viseca Payment Services", 900), (G, "LSV Viseca Payment Services", 700))
+    conto(c, ("2026-01-09", "Suo pagamento - Grazie", -900), (G, "Suo pagamento - Grazie", -700), (G, "Libreria Finta", 660), (G, "Interesse debitore", 3), nome="Banca Finta")
+    assert stati(c)["Suo pagamento - Grazie"] == "carta" and stati(c)["Libreria Finta"] == "acquisto" and totale(c) == 66300
+    assert c.execute("SELECT esercente, categoria FROM movimento WHERE descrizione='Interesse debitore'").fetchone()[:] == ("", "Interessi e commissioni")
+    mov = [m for m in acquisti.righe(c)]
+    assert acquisti.senza_elenco(mov) == [("Viseca", "CHF", 160000, 93700)]
+    solo = [m for m in mov if m["conto_nome"] == "Banca Finta"]
+    assert acquisti.periodi(solo) == [("Banca Finta", G, G)] and acquisti.mesi(solo, 2026) == {3}
+
+
+def test_un_accredito_qualunque_resta_un_entrata(c):  # noqa: F811
+    conto(c, (G, "Ditta Finta, suo pagamento di marzo", -900))
+    assert set(stati(c).values()) == {"entrata"}

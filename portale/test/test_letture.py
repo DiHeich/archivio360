@@ -55,6 +55,17 @@ def test_polizza_estratto_ed_esami_arrivano_nel_portale(giro, dentro, app):
     assert not letture.lavori(giro.portale)[0] and "aspett" not in dentro.get("/fissi").text
 
 
+def test_due_carte_dello_stesso_emittente(giro, dentro, app):
+    """Chi emette le carte è lo stesso: se il titolo nomina un conto che c'è già, i movimenti vanno lì."""
+    c = app.state.c
+    for nome in ("Carta Finta", "Carta Finta Oro"):
+        c.execute("INSERT INTO conto(nome) VALUES(?)", (nome,))
+    manda(dentro, scheda(1, testo="1", tipo="Estratto conto", area="Finanze", categoria="Conti e carte", titolo="Carta Finta Oro marzo 2026", mittente="Emittente Finto SA"), pdf("1"))
+    manda(dentro, scheda(2, testo="2", tipo="Estratto conto", area="Finanze", categoria="Conti e carte", titolo="Conteggio di marzo", mittente="Emittente Finto SA"), pdf("2"))
+    giro(DOC_000001__estratto={"movimenti": [MOV], "persona": None}, DOC_000002__estratto={"movimenti": [MOV], "persona": None})
+    assert {tuple(r) for r in c.execute("SELECT m.documento, k.nome FROM movimento m JOIN conto k ON k.id=m.conto")} == {("DOC-000001", "Carta Finta Oro"), ("DOC-000002", "Emittente Finto SA")}
+
+
 def test_cifra_non_letta_va_riguardata_e_niente_parte(giro, dentro, app):
     manda(dentro, scheda(1, testo="1", tipo="Polizza"), pdf("1"))
     assert "riguarda l'immagine" in giro(DOC_000001__fissi={"voci": [voce(importo=1300)]})[0]

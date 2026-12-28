@@ -1532,7 +1532,8 @@ def crea(sessione=None, chiave_pc=None, paperless=None, sottofondo=True, percors
     def estratto_letto(id_: str, c: C, dati: dict):
         d = preso(c, id_)
         righe = [(m["data"], str(m["descrizione"]), (-1 if m["entrata"] else 1) * fissi.centesimi(m["importo"]), m.get("valuta") or "CHF") for m in dati["movimenti"][:3000]]
-        n = movimenti.importa(c, d["mittente"] or "Estratto conto", dati.get("persona"), righe, id_) if righe else 0
+        suo = max((k["nome"] for k in conti(c) if k["nome"].casefold() in (d["titolo"] or "").casefold()), key=len, default="")  # chi emette più carte le manda tutte con lo stesso nome: quale sia lo dice il titolo
+        n = movimenti.importa(c, suo or d["mittente"] or "Estratto conto", dati.get("persona"), righe, id_) if righe else 0
         db.scrivi_impostazione(c, f"fissi:{id_}", db.iso())
         return {"movimenti": n, "ricorrenti": movimenti.ricorrenti(c)}
 
